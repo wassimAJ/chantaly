@@ -3,28 +3,31 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
+  src: url('../node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2')
+    format('woff2');
 }
 @font-face {
   font-family: Fraunces;
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2') format('woff2');
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2')
+    format('woff2');
 }
 @font-face {
   font-family: Fraunces;
   font-style: italic;
   font-weight: 100 900;
   font-display: swap;
-  src: url('@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2') format('woff2');
+  src: url('../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2')
+    format('woff2');
 }
 @font-face {
   font-family: Arabic;
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('@fontsource-variable/noto-sans-arabic/files/noto-sans-arabic-arabic-wght-normal.woff2')
+  src: url('../node_modules/@fontsource-variable/noto-sans-arabic/files/noto-sans-arabic-arabic-wght-normal.woff2')
     format('woff2');
 }
 @font-face {
@@ -32,6 +35,6 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url('@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2')
+  src: url('../node_modules/@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2')
     format('woff2');
 }

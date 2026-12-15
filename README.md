@@ -8,7 +8,7 @@ Chantaly is a Next.js 16 App Router storefront for Lebanese food in English and 
 
 ## Run locally
 
-Use Node.js 24.13 or newer and npm from the repository root. No environment variables are required for local development. Leave hosted database credentials unset to keep development data separate.
+Use Node.js 24 LTS (24.13 or later in the 24.x series) and npm from the repository root. No environment variables are required for local development. Leave hosted database credentials unset to keep development data separate.
 
 ```sh
 npm ci
@@ -108,6 +108,8 @@ Browser tests use Chrome on macOS. Set `CHROME_PATH` to a Chromium executable el
 ### Vercel deployment
 
 Use the repository root (`./`) with the **Next.js** framework preset. [Vercel configuration](vercel.json) sets `npm run build` and the Next.js output folder. The storefront, API and dashboard require the Next.js runtime.
+
+Development uses Turbopack. The production command uses `next build --webpack` because the Next.js 16.5.1 Turbopack deployment omitted `next/dist/server/node-environment` from the Vercel function. Check a dynamic page and the API on the live domain after any bundler change.
 
 **Until storage is connected**, the storefront displays Chantaly’s WhatsApp and telephone links. The dashboard explains that a database is required. Checkout returns HTTP 503 so a customer cannot receive a receipt for an unsaved order. Existing local data and sample prices are never published automatically.
 
