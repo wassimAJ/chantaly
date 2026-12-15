@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useMemo } from 'react'
 import {
   ChefHat,
   ShoppingBag,
@@ -24,25 +24,25 @@ import {
   Pencil,
   X,
   Archive,
-  ArchiveRestore,
+  LayoutDashboard,
   Upload,
-  Images,
   Package,
   ArrowRight,
-  CircleCheckBig,
-  EyeOff,
   Trash2,
 } from 'lucide-react'
 import { today, plus, pretty, money, windows, statuses, photo, categories } from './shared'
 import { Drawer } from './Drawer'
-import { MediaLibrary, ConfirmRemoval } from './Media'
+import { ConfirmRemoval } from './Media'
+import OwnerMenu from './OwnerMenu'
+import Dashboard from './Dashboard'
+import { payments, isCollected, isDue, ongoing, inRange } from './orderStats'
 import { ProductPhotos, useProductGallery } from './MediaProduct'
 
 const pages = [
+  ['Dashboard', LayoutDashboard],
   ['Orders', ShoppingBag],
   ['Kitchen', CookingPot],
   ['Menu', UtensilsCrossed],
-  ['Media', Images],
   ['Contact', MessageCircle],
 ]
 const countLabel = (n) => n + (n === 1 ? ' order' : ' orders')
@@ -171,26 +171,41 @@ export default function Owner({
   onLogout,
   onRefresh,
 }) {
-  const [page, setPage] = useState('Orders')
+  const [page, setPage] = useState('Dashboard')
+  const [category, setCategory] = useState('')
+  const [menuTab, setMenuTab] = useState('Current menu')
+  const [period, setPeriod] = useState('all')
+  const [mode, setMode] = useState('orders')
+  const [orderFocus, setOrderFocus] = useState(null)
+  const [navigation, setNavigation] = useState(0)
+  function navigate(name, focus = null) {
+    setPage(name)
+    setOrderFocus(focus)
+    setNavigation((old) => old + 1)
+    setCategory('')
+    setMenuTab('Current menu')
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
   const mediaInput = useRef(null)
   const [detail, setDetail] = useState(null)
   const [editing, setEditing] = useState(null)
   const pending = orders.filter((o) => o.status === 'New').length
-  const sorted = [...orders].sort(orderByTime(today()))
+  const day = today()
+  const sorted = useMemo(() => [...orders].sort(orderByTime(day)), [orders, day])
   const refresh = useAction(onRefresh)
   const logout = useAction(onLogout)
   const titles = {
+    Dashboard: 'Dashboard',
     Orders: 'Orders',
     Kitchen: 'Kitchen prep',
-    Menu: 'Menu items',
-    Media: 'Media library',
+    Menu: 'Menu',
     Contact: 'Contact & ordering',
   }
-  function createProduct() {
+  function createProduct(group) {
     setEditing({
       id: 'product-' + crypto.randomUUID(),
       name: '',
-      category: categories[0],
+      category: group || categories[0],
       unit: '12 pieces',
       price: '',
       description: '',
@@ -207,17 +222,18 @@ export default function Owner({
           <ChefHat size={31} strokeWidth={1.65} />
           Chantaly
         </div>
-        <span className="owner-caption">Dashboard</span>
+        <span className="owner-caption">Owner tools</span>
         <nav aria-label="Owner tools">
           {pages.map(([name, Icon]) => (
             <button
               key={name}
               aria-current={page === name ? 'page' : undefined}
-              onClick={() => setPage(name)}
+              aria-label={name}
+              onClick={() => navigate(name)}
             >
               <Icon size={19} />
               {name}
-              {name === 'Orders' && pending > 0 && <b>{pending}</b>}
+              {name === 'Orders' && pending > 0 && <b aria-hidden="true">{pending}</b>}
             </button>
           ))}
         </nav>
@@ -240,9 +256,9 @@ export default function Owner({
             <LogOut size={17} />
             <span>Sign out</span>
           </button>
-          <button onClick={onShop}>
+          <button onClick={onShop} title="View shop" aria-label="View shop">
             <Store size={17} />
-            View shop
+            <span>View shop</span>
             <ArrowUpRight size={14} />
           </button>
         </div>
@@ -253,35 +269,63 @@ export default function Owner({
           <div>
             <div className="owner-today">
               <CalendarDays size={15} />
-              {pretty(today())} · Beirut
+              {pretty(day)} · Beirut
             </div>
             <h1>{titles[page]}</h1>
           </div>
-          {page === 'Orders' && (
-            <button className="primary" onClick={() => onPhone()}>
+          {(page === 'Dashboard' || page === 'Orders') && (
+            <button className="primary" aria-label="New phone order" onClick={() => onPhone()}>
               <Plus size={18} />
-              New phone order
+              <span>
+                <span className="order-action-prefix">New </span>phone order
+              </span>
             </button>
           )}
-          {page === 'Menu' && (
-            <button className="primary" onClick={createProduct}>
+          {page === 'Menu' && menuTab === 'Current menu' && (
+            <button className="primary" onClick={() => createProduct(category)}>
               <Plus size={18} />
               Add product
             </button>
           )}
-          {page === 'Media' && (
+          {page === 'Menu' && menuTab === 'Photo library' && (
             <button className="primary" onClick={() => mediaInput.current?.click()}>
               <Upload size={18} />
               Upload photos
             </button>
           )}
         </header>
-        {page === 'Media' && (
-          <MediaLibrary media={media} upload={uploadMedia} remove={deleteMedia} inputRef={mediaInput} />
+        {page === 'Dashboard' && (
+          <Dashboard
+            orders={sorted}
+            period={period}
+            setPeriod={setPeriod}
+            mode={mode}
+            setMode={setMode}
+            open={setDetail}
+            showOrders={(focus) => navigate('Orders', focus)}
+          />
         )}
-        {page === 'Orders' && <Orders orders={sorted} open={setDetail} />}
+        {page === 'Orders' && (
+          <Orders key={navigation} focus={orderFocus} orders={sorted} open={setDetail} />
+        )}
         {page === 'Kitchen' && <Kitchen orders={sorted} open={setDetail} />}
-        {page === 'Menu' && <Menu products={products} edit={setEditing} save={saveProduct} />}
+        {page === 'Menu' && (
+          <OwnerMenu
+            key={navigation}
+            products={products}
+            edit={setEditing}
+            save={saveProduct}
+            add={createProduct}
+            tab={menuTab}
+            setTab={setMenuTab}
+            mediaInput={mediaInput}
+            category={category}
+            setCategory={setCategory}
+            media={media}
+            upload={uploadMedia}
+            remove={deleteMedia}
+          />
+        )}
         {page === 'Contact' && <Contact />}
       </main>
       {detail && (
@@ -310,20 +354,24 @@ export default function Owner({
   )
 }
 
-function Orders({ orders, open }) {
-  const [tab, setTab] = useState('All orders')
+function Orders({ orders, open, focus }) {
+  const [scope, setScope] = useState(focus?.from ? focus : null)
+  const [tab, setTab] = useState(focus?.metric === 'pending' ? 'Pending' : 'All orders')
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState(false)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(focus?.metric === 'ongoing' ? 'Ongoing' : '')
   const [source, setSource] = useState('')
-  const [payment, setPayment] = useState('')
+  const [payment, setPayment] = useState(
+    focus?.metric === 'collected' ? 'Collected' : focus?.metric === 'due' ? 'Due' : '',
+  )
   const [date, setDate] = useState('')
   const q = search.toLowerCase().trim().replace(/^#/, '')
   const digits = /^[+0-9 ()-]+$/.test(q) ? q.replace(/[^0-9]/g, '') : ''
   const day = today(),
     tomorrow = plus(day, 1)
-  const active = [status, source, payment, date].filter(Boolean).length
+  const active = [scope, status, source, payment, date].filter(Boolean).length
   function reset() {
+    setScope(null)
     setSearch('')
     setStatus('')
     setSource('')
@@ -332,17 +380,14 @@ function Orders({ orders, open }) {
     setTab('All orders')
   }
   const rows = orders.filter((o) => {
+    if (scope && !inRange(o, scope)) return false
     if (tab === 'Today' && o.date !== day) return false
     if (tab === 'Upcoming' && (o.date <= day || ['Delivered', 'Cancelled'].includes(o.status)))
       return false
     if (tab === 'Pending' && o.status !== 'New') return false
-    if ((date && date !== o.date) || (source && source !== o.source) || (status && status !== o.status))
-      return false
-    if (
-      (payment === 'Due' && (o.collected || o.status === 'Cancelled')) ||
-      (payment === 'Collected' && !o.collected)
-    )
-      return false
+    if ((date && date !== o.date) || (source && source !== o.source)) return false
+    if (status && (status === 'Ongoing' ? !ongoing(o) : status !== o.status)) return false
+    if ((payment === 'Due' && !isDue(o)) || (payment === 'Collected' && !isCollected(o))) return false
     return (
       [o.id, o.name, o.area, o.address, o.phone, o.email]
         .filter(Boolean)
@@ -355,27 +400,36 @@ function Orders({ orders, open }) {
     if (!groups.has(o.date)) groups.set(o.date, [])
     groups.get(o.date).push(o)
   }
-  const due = rows
-    .filter((o) => !o.collected && o.status !== 'Cancelled')
-    .reduce((sum, o) => sum + o.total, 0)
-  const collected = rows.filter((o) => o.collected).reduce((sum, o) => sum + o.total, 0)
+  const { due, collected } = payments(rows)
   return (
     <>
       <TabList
         labels={['All orders', 'Today', 'Upcoming', 'Pending']}
         value={tab}
         set={(v) => {
-          setTab(v)
+          setScope(null)
           setDate('')
           setStatus('')
+          setPayment('')
+          setTab(v)
         }}
       />
+      {(scope || status || payment || source || date) && (
+        <div className="owner-focus">
+          <span>
+            {[scope?.label, date && dated(date), status, payment, source].filter(Boolean).join(' · ')}
+          </span>
+          <button className="owner-link" onClick={reset} aria-label="Clear order filters">
+            Clear <X size={14} />
+          </button>
+        </div>
+      )}
       <div className="owner-bar">
         <label className="owner-search">
           <Search size={18} />
           <input
             type="search"
-            placeholder="Search by name, phone or order"
+            placeholder="Search orders"
             aria-label="Search orders"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -394,13 +448,14 @@ function Orders({ orders, open }) {
               type="date"
               value={date}
               onChange={(e) => {
+                setScope(null)
                 setDate(e.target.value)
                 setTab('All orders')
               }}
             />
           </label>
           {[
-            ['Status', statuses, status, setStatus],
+            ['Status', ['Ongoing', ...statuses], status, setStatus],
             ['Source', ['Website', 'Phone'], source, setSource],
             ['Payment', ['Due', 'Collected'], payment, setPayment],
           ].map(([name, options, v, set]) => (
@@ -760,76 +815,6 @@ function Kitchen({ orders, open }) {
   )
 }
 
-function Menu({ products, edit, save }) {
-  const [tab, setTab] = useState('Current menu')
-  const [q, setQ] = useState('')
-  const { run, busy, failed } = useAction(save)
-  const list = products.filter(
-    (p) =>
-      (tab === 'Archived' ? p.archived : !p.archived) &&
-      [p.name, p.ar, p.category].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
-  )
-  return (
-    <>
-      <TabList labels={['Current menu', 'Archived']} value={tab} set={setTab} />
-      <div className="owner-bar">
-        <label className="owner-search">
-          <Search size={18} />
-          <input
-            type="search"
-            placeholder="Search products or categories"
-            aria-label="Search products"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
-      </div>
-      <ActionError failed={failed} />
-      {list.length ? (
-        <fieldset className="owner-table" disabled={busy} aria-busy={busy}>
-          {list.map((p) => (
-            <div key={p.id} className="owner-product">
-              <button onClick={() => edit(p)}>
-                <img src={photo(p)} alt="" />
-                <span>
-                  <b>{p.name}</b>
-                  <small>
-                    {p.category} · {p.unit}
-                    {p.mediaIds?.length > 1 && ' · ' + p.mediaIds.length + ' photos'}
-                  </small>
-                </span>
-              </button>
-              <b>{money(p.price)}</b>
-              {p.archived ? (
-                <button className="owner-outline" onClick={() => run({ ...p, archived: false })}>
-                  <ArchiveRestore size={15} />
-                  Restore
-                </button>
-              ) : (
-                <button
-                  className={'owner-stock' + (p.hidden ? ' hidden-item' : '')}
-                  onClick={() => run({ ...p, hidden: !p.hidden })}
-                  title={p.hidden ? 'Show in shop' : 'Hide from shop'}
-                  aria-label={(p.hidden ? 'Show ' : 'Hide ') + p.name}
-                >
-                  {p.hidden ? <EyeOff size={14} /> : <CircleCheckBig size={14} />}
-                  {p.hidden ? 'Hidden' : 'Available'}
-                </button>
-              )}
-              <button className="owner-outline" onClick={() => edit(p)} aria-label={'Edit ' + p.name}>
-                <Pencil size={15} />
-                <span>Edit</span>
-              </button>
-            </div>
-          ))}
-        </fieldset>
-      ) : (
-        <Empty icon={UtensilsCrossed}>{q ? 'No matching items.' : 'No items in this list.'}</Empty>
-      )}
-    </>
-  )
-}
-
 function ProductEdit({ product, exists, save, close, media, upload, remove }) {
   const [p, set] = useState({ ...product, contents: product.contents || [] })
   const [error, setError] = useState('')
@@ -907,7 +892,15 @@ function ProductEdit({ product, exists, save, close, media, upload, remove }) {
             </label>
             <label className="field">
               Price (USD)
-              <input type="number" step=".01" min=".01" max="99999" required {...bind('price')} />
+              <input
+                type="number"
+                inputMode="decimal"
+                step=".01"
+                min=".01"
+                max="99999"
+                required
+                {...bind('price')}
+              />
             </label>
           </div>
           <label className="field">
@@ -967,6 +960,7 @@ function ProductEdit({ product, exists, save, close, media, upload, remove }) {
                       <input
                         required
                         type="number"
+                        inputMode="numeric"
                         min="1"
                         max="9999"
                         value={i.qty}

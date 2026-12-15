@@ -1,3 +1,7 @@
+import '../../src/owner.css'
+import '../../src/ownerShell.css'
+import '../../src/ownerForms.css'
+import '../../src/access.css'
 import Management from '../../src/Management'
 import { needsHostedDatabase } from '../../server/config.js'
 

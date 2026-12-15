@@ -4,7 +4,7 @@ Chantaly is a Next.js 16 App Router storefront for Lebanese food in English and 
 
 ![Chantaly storefront showing the chef mark, Lebanese platter and menu](docs/storefront.jpg)
 
-[Arabic storefront on mobile](docs/storefront-ar.jpg) · [Owner dashboard with test orders](docs/orders.jpg)
+[Arabic storefront on mobile](docs/storefront-ar.jpg) · [Mobile dashboard](docs/dashboard-mobile.jpg) · [Menu by category](docs/menu-mobile.jpg) · [Sample orders](docs/orders.jpg)
 
 ## Run locally
 
@@ -77,6 +77,15 @@ The server sends a complete menu at `/` and `/ar`. Each dish has a permanent lin
 
 Canonical URLs use `PUBLIC_ORIGIN`, then Vercel’s production hostname, then its deployment hostname. Local links use the loopback server address. Check that the deployed sitemap, canonical links and share images use that domain. Submit `/sitemap.xml` in Google Search Console and check a live dish in the [Rich Results Test](https://search.google.com/test/rich-results).
 
+## Owner dashboard
+
+Open [the dashboard](https://chantaly.vercel.app/owner) to see orders by requested delivery date in Beirut. On phones, the bottom bar keeps Dashboard, Orders, Kitchen, Menu and Contact within reach. The same tools appear in the sidebar on larger screens.
+
+- Choose **Today**, **Next 7 days**, **Last 7 days**, **This month** or **All dates**. Both seven-day periods include today. A single day shows morning, afternoon and evening. Longer periods group consecutive days into up to seven bars. Select a number or bar to open the corresponding orders.
+- **Total orders** includes cancellations. **Pending** means New. **Ongoing** includes Confirmed, Preparing and Out for delivery. Open a request under **Awaiting confirmation** to review it or confirm the delivery.
+- **Revenue** counts food payments marked collected. **To collect** includes unpaid food totals, including pending requests. Both exclude cancelled orders and delivery fees. All charts use the requested delivery date. The database does not record a separate payment date. Demo orders count toward these totals while present.
+- Under **Menu**, select a category to filter the product list. **Show all** restores all groups. Each category’s **Add** button preselects it in the editor. Search recognizes English and Arabic names. Use **Archived** to restore or permanently delete an archived product.
+
 ## Ordering and management
 
 | Area | Behavior |
@@ -86,7 +95,7 @@ Canonical URLs use `PUBLIC_ORIGIN`, then Vercel’s production hostname, then it
 | Payment | Prices are USD. The server checks menu prices and computes the food subtotal in cents. Chantaly confirms any delivery charge directly. Totals in the app cover food only. No online payment is collected. |
 | Contact | [WhatsApp +961 81 516 967](https://wa.me/96181516967) opens a conversation. Submitting an order does not send a message. The owner can call or open WhatsApp from the order details. |
 | Website orders | A request starts as **New** and returns a reference. Repeating the same submission with its original request ID returns the original receipt. |
-| Phone orders | Choose **New phone order**, add products and notes, then save as **Confirmed** if agreed or **New** if pending. The dashboard refreshes every 15 seconds while visible and on window focus. |
+| Phone orders | Choose **Phone order** on mobile or **New phone order** on desktop, add products and notes, then save as **Confirmed** if agreed or **New** if pending. The dashboard refreshes every 15 seconds while visible and on window focus. |
 | Fulfilment | New → Confirmed → Preparing → Out for delivery → Delivered. Payment collection is tracked separately. Cancelled orders stay in history and leave the prep list. |
 | Kitchen | Choose a day to total confirmed and preparing orders. A selling unit such as `12 pieces` contributes individual pieces. Party boxes contribute their component quantities. Use consistent component names so matching items combine. The packing list retains customer requests. |
 | Catalog | Hide items temporarily, archive and restore them, or permanently delete archived products. Each saved order retains its original items, prices and box contents. Concurrent edits are checked by version. |
@@ -95,7 +104,7 @@ The URL sets the language. The customer’s tab keeps the bag, item requests and
 
 ## Product photos
 
-1. Open **Media** in the dashboard to upload one or several JPG, PNG or WebP files. Only upload public food photos. Anyone with a Blob URL can view it, even when the product is hidden.
+1. Open **Menu → Photo library** to upload one or several JPG, PNG or WebP files. Only upload public food photos. Anyone with a Blob URL can view it, even when the product is hidden.
 2. In **Menu**, open a product, select **Browse library** or upload directly. Each product can have up to ten photos. Reorder them or select **Make primary** to choose the card, share image and first gallery photo. The product page shows the gallery in both languages.
 3. Search the library by file, product or category. The same photo can belong to multiple products. Its category filters follow those products automatically. Moving a product between categories leaves the URL intact.
 4. Replace or detach a photo without changing any other product. A replacement gets a new URL. Use the **Unused** filter to remove photos permanently. Archived products and historical order lines protect referenced photos from deletion. Removing an archived product preserves order snapshots.

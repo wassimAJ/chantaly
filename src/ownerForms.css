@@ -1,0 +1,107 @@
+/* Drawers render in a portal outside .owner. Keep customer checkout independent. */
+.drawer:has(.owner-drawer, .owner-checkout) .drawer-body {
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  scroll-padding-block: 16px 88px;
+}
+.drawer:has(.owner-drawer, .owner-checkout) .drawer-title {
+  padding-block: max(10px, env(safe-area-inset-top)) 10px;
+}
+.drawer:has(.owner-drawer, .owner-checkout) .round,
+.owner-drawer .media-actions button,
+.owner-checkout .checkout-counter button,
+.owner-date > button:not(.owner-link) {
+  width: 44px;
+  height: 44px;
+}
+.owner-drawer :is(.owner-outline, .owner-link, .owner-check, .owner-customer a, .owner-search),
+.owner-drawer .media-tools select,
+.owner-checkout .sch-days button,
+.owner-date .owner-link {
+  min-height: 44px;
+}
+.owner-drawer summary {
+  min-height: 44px;
+  padding-block: 12px;
+  touch-action: manipulation;
+}
+.owner-drawer .owner-check input {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+.owner-drawer .field :is(input, textarea, select),
+.owner-drawer .media-tools :is(input, select),
+.owner-checkout .field :is(input, textarea, select) {
+  font-size: 16px;
+}
+.owner-drawer .owner-contents > div {
+  grid-template-columns: minmax(0, 1fr) 76px 44px;
+  gap: 8px;
+}
+.owner-contents input[type='number'] {
+  padding-inline: 8px;
+}
+.owner-drawer.media-picker .media-picker-footer {
+  bottom: calc(-20px - env(safe-area-inset-bottom));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+/* Leave the full line available for long dish names on a narrow phone. */
+.owner-checkout .checkout-counter output {
+  min-width: 24px;
+}
+@media (max-width: 480px) {
+  .owner-checkout .checkout-item {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-areas: 'photo name name' 'quantity quantity price';
+    gap: 10px;
+  }
+  .owner-checkout .checkout-item img {
+    display: block;
+    grid-area: photo;
+  }
+  .owner-checkout .checkout-item-name {
+    grid-area: name;
+  }
+  .owner-checkout .checkout-counter {
+    grid-area: quantity;
+    justify-self: start;
+  }
+  .owner-checkout .checkout-item > strong {
+    grid-area: price;
+    font-size: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .owner-drawer .media-view {
+    grid-row: auto;
+  }
+  .owner-drawer .media-actions {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}
+
+/* Give the native date field the remaining width between the day shortcuts. */
+.owner-date {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px auto;
+  max-width: 352px;
+}
+.owner-date input {
+  font-size: 16px;
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  height: 44px;
+  padding-inline: 6px;
+}
+.owner-prep-row span {
+  flex-shrink: 0;
+  max-width: 45%;
+  font-variant-numeric: tabular-nums;
+}
+.owner-packing .owner-between b {
+  min-width: 0;
+}

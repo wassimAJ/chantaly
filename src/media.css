@@ -198,17 +198,6 @@
   background: #f8f2e8;
   color: var(--wine);
 }
-@media (max-width: 1020px) {
-  .owner .owner-side nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-@media (max-width: 710px) {
-  .owner .owner-side nav button:not(.primary, .secondary) {
-    padding-inline: 3px;
-    gap: 5px;
-  }
-}
 @media (max-width: 620px) {
   .media-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -231,9 +220,6 @@
   }
 }
 @media (max-width: 420px) {
-  .owner .owner-side nav button:not(.primary, .secondary) {
-    font-size: 11.5px;
-  }
   .media-line {
     grid-template-columns: 56px minmax(0, 1fr);
     gap: 5px 12px;
@@ -256,9 +242,6 @@
   }
 }
 @media (max-width: 350px) {
-  .owner .owner-side nav button:not(.primary, .secondary) {
-    font-size: 10.5px;
-  }
   .media-picker-footer {
     flex-wrap: wrap;
     bottom: -15px;

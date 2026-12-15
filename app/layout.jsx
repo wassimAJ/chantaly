@@ -2,8 +2,6 @@ import { headers } from 'next/headers'
 import '../src/fonts.css'
 import '../src/base.css'
 import '../src/checkout.css'
-import '../src/owner.css'
-import '../src/access.css'
 
 export const viewport = { themeColor: '#8c1d28' }
 

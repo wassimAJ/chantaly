@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react'
 import { Banknote, Check, LoaderCircle, Minus, Plus, Trash2 } from 'lucide-react'
 import { Drawer } from './Drawer'
 import { Schedule } from './Schedule'
-import { localize, money, photo, sum, today } from './shared'
+import { categories, localize, money, photo, sum, today } from './shared'
 
 const MAX_QUANTITY = 999
 
@@ -209,11 +209,18 @@ export default function Checkout({
             <option disabled value="">
               {available.length ? '+ Add a menu item' : 'No available products'}
             </option>
-            {available.map((product) => (
-              <option key={product.id} disabled={maxed.has(product.id)} value={product.id}>
-                {product.name} · {product.unit} · {money(product.price)}
-              </option>
-            ))}
+            {categories.map((category) => {
+              const group = available.filter((product) => product.category === category)
+              return group.length ? (
+                <optgroup key={category} label={category}>
+                  {group.map((product) => (
+                    <option key={product.id} disabled={maxed.has(product.id)} value={product.id}>
+                      {product.name} · {product.unit} · {money(product.price)}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null
+            })}
           </select>
         </label>
       )}
@@ -301,7 +308,12 @@ export default function Checkout({
       }
     >
       <form dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'} ref={form} onSubmit={submit} noValidate>
-        <fieldset className="checkout-form" aria-label={title} aria-busy={busy} disabled={busy}>
+        <fieldset
+          className={staff ? 'checkout-form owner-checkout' : 'checkout-form'}
+          aria-label={title}
+          aria-busy={busy}
+          disabled={busy}
+        >
           {staff && lines}
           <section className="checkout-section">
             <h3>{staff ? 'Customer details' : t('Delivery details', 'تفاصيل التوصيل')}</h3>

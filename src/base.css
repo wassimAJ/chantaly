@@ -1859,3 +1859,20 @@ footer .brand span {
     flex-wrap: wrap;
   }
 }
+
+.toast {
+  pointer-events: none;
+}
+.toast[role='alert'] {
+  background: var(--wine-dark);
+}
+dialog .toast {
+  position: sticky;
+  display: block;
+  right: auto;
+  left: auto;
+  bottom: 18px;
+  transform: none;
+  margin: -90px auto 0;
+  box-shadow: 0 4px 15px #0002;
+}
