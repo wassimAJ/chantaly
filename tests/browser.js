@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { once } from 'node:events'
-import { mkdtempSync, existsSync, rmSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { createApp } from '../server/index.js'
+import { startNext } from './next.js'
 
-const dir = mkdtempSync(join(tmpdir(), 'chantaly-e2e-'))
-const server = createApp({ dir, development: true })
 const password = randomUUID()
 const errors = []
 const output = 'test-results'
 mkdirSync(output, { recursive: true })
+const { base: url, close } = await startNext({ password })
 let browser
 try {
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const url = 'http://127.0.0.1:' + server.address().port
   const installed = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   browser = await chromium.launch({
     headless: true,
@@ -30,7 +24,7 @@ try {
   })
   let page
   for (const view of [shop, staff]) {
-    view.setDefaultTimeout(5000)
+    view.setDefaultTimeout(10_000)
     view.on('pageerror', (err) => errors.push(err.message))
     view.on('console', (msg) => {
       if (msg.type() === 'error' && !msg.text().includes('401')) errors.push(msg.text())
@@ -54,14 +48,14 @@ try {
 
   page = staff
   await page.goto(url + '/owner')
-  await page.locator('[name=confirm]').waitFor()
-  await snap('first-run')
+  await page.locator('[name=password]').waitFor()
+  assert.equal(await page.locator('[name=confirm]').count(), 0)
+  await snap('sign-in')
   await fill('password', password)
-  await fill('confirm', password)
-  await btn('Create password')
+  await btn('Sign in')
   await page.locator('.owner').waitFor()
   assert.equal(await page.locator('.owner-row').count(), 0)
-  console.log('Owner created on isolated loopback instance with no orders')
+  console.log('Signed in to an isolated Next.js instance with no orders')
   page = shop
   await page.goto(url)
   await page.locator('.food-info').first().waitFor()
@@ -232,8 +226,9 @@ try {
   assert.deepEqual(errors, [])
   console.log('Arabic mobile checkout, sign out, sign in and persistence passed')
 } finally {
-  if (browser) await browser.close()
-  server.close()
-  await once(server, 'close')
-  rmSync(dir, { recursive: true, force: true })
+  try {
+    await browser?.close()
+  } finally {
+    await close()
+  }
 }

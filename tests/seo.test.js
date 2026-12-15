@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
 import { get as httpGet } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import test from 'node:test'
 import sharp from 'sharp'
-import { createApp } from '../server/index.js'
+import { startNext } from './next.js'
 import { sampleMenu } from '../server/menu.js'
 
 const catalog = [
@@ -16,18 +13,30 @@ const catalog = [
   { ...sampleMenu[3], name: 'Tea & Mint </script><em>Order sample</em>', ar: 'شاي بالنعناع' },
 ]
 
-async function fixture(t, origin = '') {
-  const dir = mkdtempSync(join(tmpdir(), 'chantaly-seo-'))
-  const server = createApp({ dir, development: !origin, origin, seed: catalog })
-  t.after(async () => {
-    const closed = once(server, 'close')
-    server.close()
-    await closed
-    rmSync(dir, { recursive: true, force: true })
+test('an unconfigured Vercel deployment shows contact details and never accepts a checkout', async (t) => {
+  const { base, close } = await startNext({ hosted: true })
+  t.after(close)
+  const home = await (await fetch(base)).text()
+  assert.match(home, /Order on WhatsApp/)
+  assert.match(home, /https:\/\/wa.me\/96181516967/)
+  assert.equal(
+    new URL(tags(home, 'link').find((link) => link.rel === 'canonical').href).href,
+    'https://chantaly.example/',
+  )
+  assert.doesNotMatch(home, /Kibbeh Bites|\{\{head\}\}/)
+  assert.deepEqual(await (await fetch(base + '/api/products')).json(), [])
+  const checkout = await fetch(base + '/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: base.replace('http:', 'https:') },
+    body: '{}',
   })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const base = 'http://127.0.0.1:' + server.address().port
+  assert.equal(checkout.status, 503)
+  assert.match(await (await fetch(base + '/owner')).text(), /Connect the store database/)
+})
+
+async function fixture(t, origin = '') {
+  const { base, close } = await startNext({ seed: catalog, origin })
+  t.after(close)
   async function get(path, type, status = 200) {
     const res = await fetch(base + path, { redirect: 'manual' })
     assert.equal(res.status, status, path)
@@ -77,11 +86,12 @@ test('storefront HTML contains the localized menu, canonical links and share met
     assert.equal(root.dir, dir)
     const title = html.match(/<title\b[^>]*>([^<]+)<\/title>/i)?.[1].trim()
     assert.ok(title)
+    assert.ok(html.indexOf('<title') < html.indexOf('</head>'), 'Initial head must include title')
     titles.push(title)
 
     const links = tags(html, 'link')
     assert.deepEqual(
-      links.filter((link) => link.rel === 'canonical').map((link) => link.href),
+      links.filter((link) => link.rel === 'canonical').map((link) => new URL(link.href).href),
       [base + path],
     )
     for (const [locale, target] of [
@@ -90,13 +100,19 @@ test('storefront HTML contains the localized menu, canonical links and share met
       ['x-default', '/'],
     ]) {
       const alternate = links.find((link) => link.rel === 'alternate' && link.hreflang === locale)
-      assert.equal(alternate?.href, base + target, 'Alternate for ' + locale)
+      assert.ok(alternate?.href, 'Missing alternate for ' + locale)
+      assert.equal(new URL(alternate.href).href, base + target, 'Alternate for ' + locale)
     }
     const meta = tags(html, 'meta')
     const og = (property) => meta.find((tag) => tag.property === 'og:' + property)?.content
     assert.ok(meta.find((tag) => tag.name === 'description')?.content)
     assert.ok(og('title'))
-    assert.equal(og('url'), base + path)
+    assert.equal(new URL(og('url')).href, base + path)
+    assert.equal(og('type'), 'website')
+    assert.equal(og('image:width'), '1200')
+    assert.equal(og('image:height'), '630')
+    assert.equal(meta.find((tag) => tag.name === 'twitter:card')?.content, 'summary_large_image')
+    assert.equal(meta.find((tag) => tag.name === 'twitter:image')?.content, og('image'))
     assert.match(og('image'), /^https?:\/\//)
     const page = checkStructuredData(html)
     assert.equal(page.inLanguage, lang)
@@ -141,6 +157,10 @@ test('the sitemap includes only public pages and live menu items in both languag
       assert.equal(product.name, prefix ? p.ar : p.name)
       assert.equal(product.offers['@type'], 'Offer')
       assert.equal(product.offers.url, page.url)
+      assert.equal(product.image, base + '/assets/' + p.image + '.webp')
+      const meta = tags(html, 'meta')
+      assert.equal(meta.find((tag) => tag.property === 'og:image')?.content, product.image)
+      assert.equal(meta.find((tag) => tag.name === 'twitter:image')?.content, product.image)
       assert.equal(product.offers.price, p.price.toFixed(2))
       assert.equal(product.offers.priceCurrency, 'USD')
       const other = (prefix ? '' : '/ar') + '/menu/' + p.id
@@ -160,13 +180,20 @@ test('public links use the configured HTTPS origin behind a reverse proxy', asyn
   const origin = 'https://chantaly.example'
   const { base } = await fixture(t, origin)
   async function proxy(path) {
-    const req = httpGet(base + path, { headers: { Host: new URL(origin).host } })
+    const req = httpGet(base + path, {
+      headers: { Host: new URL(origin).host, 'User-Agent': 'Twitterbot/1.0' },
+    })
     const [res] = await once(req, 'response')
     assert.equal(res.statusCode, 200)
     let body = ''
     res.setEncoding('utf8')
     for await (const chunk of res) body += chunk
     assert.ok(!body.includes(base))
+    for (const link of tags(body, 'link').filter((tag) =>
+      ['canonical', 'alternate'].includes(tag.rel),
+    )) {
+      assert.equal(new URL(link.href).origin, origin)
+    }
     return body
   }
   const path = '/ar/menu/' + catalog[0].id

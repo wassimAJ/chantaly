@@ -1,5 +1,9 @@
 node_modules/
 dist/
+.next/
+.vercel/
+public/assets/share.jpg
+public/licenses.txt
 data/
 backups/
 .env

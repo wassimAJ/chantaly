@@ -1,3 +1,5 @@
+'use client'
+
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { ArrowLeft, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { api, orderPayload } from './api'
@@ -120,7 +122,6 @@ export default function Management() {
     }
   }, [signIn])
   useEffect(() => {
-    document.title = 'Chantaly · Owner dashboard'
     refresh()
     return () => {
       generation.current++

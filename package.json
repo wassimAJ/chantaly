@@ -3,31 +3,36 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.13.0" },
+  "engines": {
+    "node": ">=24.13.0"
+  },
   "scripts": {
-    "dev": "node scripts/dev.js",
-    "build": "node scripts/build.js",
-    "start": "node server/index.js",
+    "predev": "node scripts/assets.js",
+    "dev": "next dev -H 127.0.0.1 -p 4173",
+    "prebuild": "node scripts/assets.js",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 4173",
     "icons": "node scripts/icons.js",
     "pretest": "npm run build",
     "test": "node --test tests/*.test.js",
     "test:e2e": "node tests/browser.js",
-    "owner:setup": "node scripts/owner.js",
-    "backup": "node scripts/backup.js",
-    "format": "prettier --write src server scripts tests"
+    "owner:setup": "node --env-file-if-exists=.env.local scripts/owner.js",
+    "backup": "node --env-file-if-exists=.env.local scripts/backup.js",
+    "format": "prettier --write app src server scripts tests next.config.mjs proxy.js"
   },
   "dependencies": {
+    "@libsql/client": "0.18.0",
     "lucide-react": "1.46.0",
+    "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sharp": "0.34.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource-variable/fraunces": "5.3.0",
     "@fontsource-variable/noto-naskh-arabic": "5.3.1",
     "@fontsource-variable/noto-sans-arabic": "5.3.1",
-    "esbuild": "0.28.1",
     "playwright-core": "1.66.0",
     "prettier": "^3.6.2"
   }

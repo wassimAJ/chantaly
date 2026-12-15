@@ -1,14 +1,11 @@
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
-import { DatabaseSync } from 'node:sqlite'
 import { OwnerAuth } from '../server/auth.js'
-import { dataDir, prepareDir, dbFile } from '../server/config.js'
+import { openStore } from '../server/config.js'
 
 process.umask(0o077)
 if (!process.stdin.isTTY) throw Error('Run owner:setup in an interactive terminal.')
-prepareDir(dataDir)
-const db = new DatabaseSync(dbFile)
-const auth = new OwnerAuth(db)
+let store
 const input = createInterface({
   input: process.stdin,
   output: new Writable({
@@ -25,7 +22,9 @@ const ask = async (prompt) => {
   return answer
 }
 try {
-  const reset = auth.configured()
+  store = await openStore()
+  const auth = await OwnerAuth.open(store.db)
+  const reset = await auth.configured()
   if (
     reset &&
     (await ask(
@@ -42,5 +41,5 @@ try {
   process.exitCode = 1
 } finally {
   input.close()
-  db.close()
+  await store?.close()
 }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
+import { createClient } from '@libsql/client'
 import { statuses, categories, today } from '../src/shared.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -150,39 +151,85 @@ function unpack(row) {
   return { ...JSON.parse(row.data), id: 'CH-' + (1000 + row.number), version: row.version }
 }
 
-export class Store {
-  constructor(filePath, seedProducts = []) {
-    this.db = new DatabaseSync(filePath)
+const schema = [
+  `CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    data TEXT NOT NULL CHECK(json_valid(data))
+  ) STRICT`,
+  `CREATE TABLE IF NOT EXISTS orders (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT NOT NULL UNIQUE,
+    fingerprint TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    data TEXT NOT NULL CHECK(json_valid(data)),
+    receipt TEXT
+  ) STRICT`,
+]
+const tableQuery = "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('products','orders')"
+
+// Local libSQL borrows separate SQLite connections. Avoid a blocking BEGIN on
+// the event loop while another transaction still needs that same loop to commit.
+// Other processes coordinate via SQLite's write lock and the client busy timeout.
+const localWrites = new Map()
+async function serialize(file, work) {
+  const previous = localWrites.get(file) ?? Promise.resolve()
+  const current = previous.then(work, work)
+  localWrites.set(file, current)
+  try {
+    return await current
+  } finally {
+    if (localWrites.get(file) === current) localWrites.delete(file)
+  }
+}
+
+// Only retry SQLite lock contention. An ambiguous network failure must not replay a write.
+async function onBusy(action) {
+  for (let attempt = 0; ; attempt++) {
     try {
-      this.db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;')
-      this.#write(() => {
-        const initialized = this.db
-          .prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='products'")
-          .get()
-        this.db.exec(`
-          CREATE TABLE IF NOT EXISTS products (
-            id TEXT PRIMARY KEY,
-            data TEXT NOT NULL CHECK(json_valid(data))
-          ) STRICT;
-          CREATE TABLE IF NOT EXISTS orders (
-            number INTEGER PRIMARY KEY AUTOINCREMENT,
-            request_id TEXT NOT NULL UNIQUE,
-            fingerprint TEXT NOT NULL,
-            version INTEGER NOT NULL DEFAULT 1,
-            data TEXT NOT NULL CHECK(json_valid(data)),
-            receipt TEXT
-          ) STRICT;
-        `)
-        if (!initialized) {
-          const insert = this.db.prepare('INSERT INTO products (id, data) VALUES (?, ?)')
-          for (const product of seedProducts) {
-            const saved = cleanProduct(product, 1)
-            insert.run(saved.id, JSON.stringify(saved))
-          }
-        }
-      })
+      return await action()
     } catch (error) {
-      this.close()
+      if (!['SQLITE_BUSY', 'SQLITE_LOCKED'].includes(error.code) || attempt >= 7) throw error
+      await delay(10 * 2 ** attempt)
+    }
+  }
+}
+
+export class Store {
+  #file
+  constructor(db, file) {
+    this.#file = file
+    this.db = db
+  }
+
+  static async open({ url, authToken }, seedProducts = []) {
+    const file = url.startsWith('file:') ? new URL(url).href : null
+    const store = new Store(createClient({ url, authToken, timeout: 5000 }), file)
+    try {
+      if (file) {
+        await serialize(file, () => store.db.execute('PRAGMA journal_mode = WAL'))
+      }
+      // Avoid acquiring a remote write lock on every cold start. Recheck under
+      // the write lock so two processes cannot both seed a fresh database.
+      const { rows } = await store.db.execute(tableQuery)
+      if (rows.length < 2) {
+        await store.#write(async (tx) => {
+          const current = await tx.execute(tableQuery)
+          const statements = [...schema]
+          if (!current.rows.some((row) => row.name === 'products')) {
+            for (const product of seedProducts) {
+              const saved = cleanProduct(product, 1)
+              statements.push({
+                sql: 'INSERT INTO products (id, data) VALUES (?, ?)',
+                args: [saved.id, JSON.stringify(saved)],
+              })
+            }
+          }
+          await tx.batch(statements)
+        })
+      }
+      return store
+    } catch (error) {
+      store.close()
       throw error
     }
   }
@@ -191,36 +238,34 @@ export class Store {
     this.db.close()
   }
 
-  // Serialize the read, version/price checks and the write, including across processes.
-  #write(action) {
-    this.db.exec('BEGIN IMMEDIATE')
-    try {
-      const value = action()
-      this.db.exec('COMMIT')
-      return value
-    } catch (error) {
-      this.db.exec('ROLLBACK')
-      throw error
+  // Keep version checks, menu snapshots and writes on one libSQL transaction.
+  async #write(action) {
+    const run = async () => {
+      const tx = await this.db.transaction('write')
+      try {
+        const result = await action(tx)
+        await tx.commit()
+        return result
+      } finally {
+        if (!tx.closed) await tx.rollback()
+      }
     }
+    return this.#file ? serialize(this.#file, run) : onBusy(run)
   }
 
-  products(includeHidden = false) {
-    const rows = this.db.prepare('SELECT data FROM products ORDER BY rowid').all()
+  async products(includeHidden = false) {
+    const { rows } = await this.db.execute('SELECT data FROM products ORDER BY rowid')
     return rows
       .map((row) => JSON.parse(row.data))
       .filter((p) => includeHidden || (!p.hidden && !p.archived))
   }
 
-  #product(id) {
-    const row = this.db.prepare('SELECT data FROM products WHERE id = ?').get(id)
-    return row && JSON.parse(row.data)
-  }
-
-  saveProduct(product) {
+  async saveProduct(product) {
     record(product)
     const id = text(product.id, 'a product ID', 80, true)
-    return this.#write(() => {
-      const previous = this.#product(id)
+    return this.#write(async (tx) => {
+      const { rows } = await tx.execute({ sql: 'SELECT data FROM products WHERE id = ?', args: [id] })
+      const previous = rows.length ? JSON.parse(rows[0].data) : null
       if (previous) {
         check(
           previous.version === product.version,
@@ -232,32 +277,39 @@ export class Store {
         check(id.startsWith('product-') && uuid.test(id.slice(8)), 'Invalid new product ID.')
       }
       const saved = cleanProduct(product, previous ? previous.version + 1 : 1)
-      this.db
-        .prepare(
-          'INSERT INTO products (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
-        )
-        .run(saved.id, JSON.stringify(saved))
+      await tx.execute({
+        sql: 'INSERT INTO products (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+        args: [saved.id, JSON.stringify(saved)],
+      })
       return saved
     })
   }
 
-  orders() {
-    return this.db
-      .prepare('SELECT number, version, data FROM orders ORDER BY number DESC')
-      .all()
-      .map(unpack)
+  async orders() {
+    const { rows } = await this.db.execute(
+      'SELECT number, version, data FROM orders ORDER BY number DESC',
+    )
+    return rows.map(unpack)
   }
 
   // Retain the agreed selling unit, box contents and price even when the menu changes.
-  #snapshot(draft, previous) {
+  // Fetch newly added items in a single round trip and keep the caller's line order.
+  async #snapshot(tx, draft, previous) {
     if (draft.date !== previous?.date || draft.slot !== previous?.slot) {
       check(draft.date >= today(), 'Choose today or a future delivery date.')
     }
-    const originals = new Map(previous?.items.map((item) => [item.id, item]))
+    const products = new Map(previous?.items.map((item) => [item.id, item]))
+    const ids = draft.items.map((item) => item.id).filter((id) => !products.has(id))
+    if (ids.length) {
+      const { rows } = await tx.execute({
+        sql: `SELECT id, data FROM products WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        args: ids,
+      })
+      for (const row of rows) products.set(row.id, JSON.parse(row.data))
+    }
     let cents = 0
     const items = draft.items.map((line) => {
-      const existing = originals.get(line.id)
-      const product = existing || this.#product(line.id)
+      const product = products.get(line.id)
       check(
         product && !product.archived && !product.hidden,
         'An item is no longer available. Review the menu.',
@@ -280,38 +332,41 @@ export class Store {
     }
   }
 
-  createOrder(body, source, requestId) {
+  async createOrder(body, source, requestId) {
     check(typeof requestId === 'string' && uuid.test(requestId), 'Invalid order request ID.')
     const draft = cleanOrder(body, source)
     const fingerprint = createHash('sha256').update(JSON.stringify(draft)).digest('hex')
-    return this.#write(() => {
+    return this.#write(async (tx) => {
       // Replaying a successful checkout must work after a price change or delivery,
       // without exposing any subsequent owner edits or private kitchen notes.
-      const prior = this.db
-        .prepare(
-          'SELECT number, fingerprint, coalesce(receipt, data) AS data FROM orders WHERE request_id = ?',
-        )
-        .get(requestId)
+      const { rows } = await tx.execute({
+        sql: 'SELECT number, fingerprint, coalesce(receipt, data) AS data FROM orders WHERE request_id = ?',
+        args: [requestId],
+      })
+      const prior = rows[0]
       if (prior) {
         check(prior.fingerprint === fingerprint, 'This request ID was used for another order.', 409)
-        return unpack({ ...prior, version: 1 })
+        return unpack({ number: prior.number, data: prior.data, version: 1 })
       }
-      const data = JSON.stringify(this.#snapshot(draft))
-      const result = this.db
-        .prepare('INSERT INTO orders (request_id, fingerprint, data) VALUES (?, ?, ?)')
-        .run(requestId, fingerprint, data)
-      return unpack({ data, version: 1, number: result.lastInsertRowid })
+      const data = JSON.stringify(await this.#snapshot(tx, draft))
+      const result = await tx.execute({
+        sql: 'INSERT INTO orders (request_id, fingerprint, data) VALUES (?, ?, ?) RETURNING number',
+        args: [requestId, fingerprint, data],
+      })
+      return unpack({ data, version: 1, number: result.rows[0].number })
     })
   }
 
-  updateOrder(order) {
+  async updateOrder(order) {
     record(order)
     check(typeof order.id === 'string' && /^CH-[1-9]\d{3,14}$/.test(order.id), 'Invalid order ID.')
     const number = Number(order.id.slice(3)) - 1000
-    return this.#write(() => {
-      const row = this.db
-        .prepare('SELECT number, version, data FROM orders WHERE number = ?')
-        .get(number)
+    return this.#write(async (tx) => {
+      const { rows } = await tx.execute({
+        sql: 'SELECT number, version, data FROM orders WHERE number = ?',
+        args: [number],
+      })
+      const row = rows[0]
       check(row, 'Order not found.', 404)
       const previous = unpack(row)
       check(
@@ -329,12 +384,11 @@ export class Store {
           409,
         )
       }
-      const data = JSON.stringify(this.#snapshot(draft, previous))
-      this.db
-        .prepare(
-          'UPDATE orders SET version=version+1, receipt=coalesce(receipt,data), data=? WHERE number=?',
-        )
-        .run(data, number)
+      const data = JSON.stringify(await this.#snapshot(tx, draft, previous))
+      await tx.execute({
+        sql: 'UPDATE orders SET version=version+1, receipt=coalesce(receipt,data), data=? WHERE number=?',
+        args: [data, number],
+      })
       return unpack({ number, version: row.version + 1, data })
     })
   }

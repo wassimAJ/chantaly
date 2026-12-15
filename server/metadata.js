@@ -19,9 +19,6 @@ const copy = {
   },
 }
 
-const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (char) => entities[char])
-
 // Script text is raw HTML. JSON escapes preserve menu text without allowing a closing script tag.
 export const jsonForHtml = (value) =>
   JSON.stringify(value).replace(
@@ -56,11 +53,12 @@ function productSchema(item, origin, lang, seller) {
 
 // The menu lists links. Only the page for a specific dish describes a Product and its Offer.
 function menuSchema(products, origin, lang) {
+  const visible = products.filter((item) => !item.hidden && !item.archived)
   return {
     '@type': 'ItemList',
     name: copy[lang].menu,
-    numberOfItems: products.length,
-    itemListElement: products.map((item, index) => ({
+    numberOfItems: visible.length,
+    itemListElement: visible.map((item, index) => ({
       '@type': 'ListItem',
       position: index + 1,
       name: localize(item, lang).name,
@@ -86,24 +84,64 @@ function productCopy(item, lang) {
   }
 }
 
-export function metadata({ origin, lang, products = [], product }) {
+function pageInfo({ origin, lang, product }) {
   const language = lang === 'ar' ? 'ar' : 'en'
-  const other = language === 'ar' ? 'en' : 'ar'
   const item = product && localize(product, language)
   const { title, description } = item ? productCopy(item, language) : copy[language]
-  const home = origin + storefrontPath('en')
-  const pages = {
-    en: origin + storefrontPath('en', product),
-    ar: origin + storefrontPath('ar', product),
-  }
-  pages['x-default'] = pages.en
-  const page = pages[language]
+  const page = origin + storefrontPath(language, product)
   const ownImage = productImage(item, origin)
-  const image = ownImage || origin + '/assets/share.jpg'
-  const imageAlt = ownImage ? item.name : copy[language].imageAlt
+  const image = ownImage
+    ? { url: ownImage, alt: item.name, type: 'image/webp' }
+    : {
+        url: origin + '/assets/share.jpg',
+        alt: copy[language].imageAlt,
+        type: 'image/jpeg',
+        width: 1200,
+        height: 630,
+      }
+  return { language, item, page, title, description, image }
+}
+
+// Next.js escapes text and attributes when rendering the metadata object.
+/** @returns {import('next').Metadata} */
+export function metadata(input) {
+  const { origin, product } = input
+  const { language, page, title, description, image } = pageInfo(input)
+  const en = origin + storefrontPath('en', product)
+  const ar = origin + storefrontPath('ar', product)
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: page,
+      languages: { en, ar, 'x-default': en },
+    },
+    openGraph: {
+      type: 'website',
+      siteName: 'Chantaly',
+      title,
+      description,
+      url: page,
+      locale: copy[language].locale,
+      alternateLocale: [copy[language === 'ar' ? 'en' : 'ar'].locale],
+      images: [image],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [{ url: image.url, alt: image.alt }],
+    },
+  }
+}
+
+export function structuredData(input) {
+  const { origin, products = [] } = input
+  const { language, item, page, title, description, image } = pageInfo(input)
+  const home = origin + storefrontPath('en')
   const organization = { '@id': home + '#organization' }
   const website = { '@id': home + '#website' }
-  const schema = {
+  return {
     '@context': 'https://schema.org',
     '@graph': [
       {
@@ -130,7 +168,7 @@ export function metadata({ origin, lang, products = [], product }) {
         url: page,
         name: title,
         description,
-        image,
+        image: image.url,
         inLanguage: language,
         isPartOf: website,
         publisher: organization,
@@ -140,35 +178,4 @@ export function metadata({ origin, lang, products = [], product }) {
       },
     ],
   }
-  const openGraph = {
-    type: item ? 'product' : 'website',
-    site_name: 'Chantaly',
-    title,
-    description,
-    url: page,
-    locale: copy[language].locale,
-    'locale:alternate': copy[other].locale,
-    image,
-    ...(ownImage
-      ? { 'image:type': 'image/webp' }
-      : { 'image:type': 'image/jpeg', 'image:width': 1200, 'image:height': 630 }),
-    'image:alt': imageAlt,
-  }
-  const twitter = { card: 'summary_large_image', title, description, image, 'image:alt': imageAlt }
-
-  return [
-    '<title>' + escapeHtml(title) + '</title>',
-    '<meta name="description" content="' + escapeHtml(description) + '">',
-    '<link rel="canonical" href="' + escapeHtml(page) + '">',
-    ...Object.entries(pages).map(
-      ([code, href]) => '<link rel="alternate" hreflang="' + code + '" href="' + escapeHtml(href) + '">',
-    ),
-    ...Object.entries(openGraph).map(
-      ([property, value]) => '<meta property="og:' + property + '" content="' + escapeHtml(value) + '">',
-    ),
-    ...Object.entries(twitter).map(
-      ([name, value]) => '<meta name="twitter:' + name + '" content="' + escapeHtml(value) + '">',
-    ),
-    '<script type="application/ld+json">' + jsonForHtml(schema) + '</script>',
-  ].join('\n')
 }

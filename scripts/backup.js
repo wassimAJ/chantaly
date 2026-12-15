@@ -3,6 +3,9 @@ import { join } from 'node:path'
 import { cpSync, existsSync } from 'node:fs'
 import { dataDir, prepareDir, dbFile } from '../server/config.js'
 
+if (process.env.TURSO_DATABASE_URL || process.env.VERCEL) {
+  throw Error('This command only backs up a local database. Use the hosted database backup tools.')
+}
 process.umask(0o077)
 const target = join('backups', new Date().toISOString().replaceAll(':', '-'))
 const db = new DatabaseSync(dbFile, { readOnly: true })

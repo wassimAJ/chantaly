@@ -1,6 +1,6 @@
 # Chantaly
 
-Chantaly is a Lebanese food storefront in English and Arabic with a private order and kitchen dashboard. Customers request a delivery day and time of day. Chantaly confirms the details directly and collects payment on delivery. Website and phone orders use one SQLite database.
+Chantaly is a Next.js 16 App Router storefront for Lebanese food in English and Arabic with a private order and kitchen dashboard. Customers request a delivery day and time of day. Chantaly confirms the details directly and collects payment on delivery. Website and phone orders share a database. Local installations use SQLite. Vercel uses hosted libSQL.
 
 ![Chantaly storefront showing the chef mark, Lebanese platter and menu](docs/storefront.jpg)
 
@@ -8,7 +8,7 @@ Chantaly is a Lebanese food storefront in English and Arabic with a private orde
 
 ## Run locally
 
-Use Node.js 24.13 or newer and npm. The project uses Node’s built-in SQLite driver. Node 24.13 may print an experimental SQLite warning.
+Use Node.js 24.13 or newer and npm from the repository root. No environment variables are required for local development. Leave hosted database credentials unset to keep development data separate.
 
 ```sh
 npm ci
@@ -39,7 +39,7 @@ The browser loads variable WOFF2 files locally. [Font declarations](src/fonts.cs
 | Noto Naskh Arabic | `Naskh` | Arabic display headings, with the hero at weight 700. |
 | Noto Sans Arabic | `Arabic` | Arabic product descriptions, controls, form inputs and navigation. |
 
-Use `var(--serif)` for editorial headings and `var(--sans)` for interface copy. Keep the Latin wordmark left to right in both languages. Arabic text uses natural letter spacing and taller lines. Prices, WhatsApp numbers and order references preserve left-to-right ordering. The build collects font and library licenses in `dist/licenses.txt`.
+Use `var(--serif)` for editorial headings and `var(--sans)` for interface copy. Keep the Latin wordmark left to right in both languages. Arabic text uses natural letter spacing and taller lines. Prices, WhatsApp numbers and order references preserve left-to-right ordering. The build collects font and library licenses in `public/licenses.txt`.
 
 ### Color palette
 
@@ -69,9 +69,9 @@ The server sends a complete menu at `/` and `/ar`. Each dish has a permanent lin
 
 [Page metadata](server/metadata.js) provides localized titles, descriptions, canonical links, reciprocal English and Arabic alternatives, and English as the default. The menu lists public dishes in JSON-LD. Each dish page describes one product and its current USD offer. Add both translations and an accurate photo to each dish before launch. Link previews use the dish photo when available. The build generates a 1200 × 630 JPEG from the hero for other previews.
 
-[Public routes](server/pages.js) generate [robots.txt](http://127.0.0.1:4173/robots.txt) and the [XML sitemap](http://127.0.0.1:4173/sitemap.xml) from the current catalog. Hiding or archiving a dish removes both URLs from the sitemap and makes them return HTTP 404. The owner dashboard and API send `noindex` and stay out of the sitemap. The dashboard remains accessible to crawlers so they can read that directive.
+[Next.js metadata routes](app/sitemap.js) generate [robots.txt](http://127.0.0.1:4173/robots.txt) and the [XML sitemap](http://127.0.0.1:4173/sitemap.xml) from the current catalog. Hiding or archiving a dish removes both URLs from the sitemap and makes them return HTTP 404. The owner dashboard and API send `noindex` and stay out of the sitemap. The dashboard remains accessible to crawlers so they can read that directive.
 
-At launch, set `PUBLIC_ORIGIN` to the final HTTPS origin before starting the server. Check that the deployed sitemap, canonical links and share images use that domain. Submit `/sitemap.xml` in Google Search Console and check a live dish in the [Rich Results Test](https://search.google.com/test/rich-results).
+Canonical URLs use `PUBLIC_ORIGIN`, then Vercel’s production hostname, then its deployment hostname. Local links use the loopback server address. Check that the deployed sitemap, canonical links and share images use that domain. Submit `/sitemap.xml` in Google Search Console and check a live dish in the [Rich Results Test](https://search.google.com/test/rich-results).
 
 ## Ordering and management
 
@@ -93,25 +93,39 @@ The URL sets the language. The customer’s tab keeps the bag, item requests and
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Build and watch the frontend, then start the local app |
-| `npm run build` | Build the React client and server renderer, CSS, fonts and share image in `dist/` |
+| `npm run dev` | Start Next.js with hot reload at 127.0.0.1 on port 4173 |
+| `npm run build` | Generate share assets and compile the Next.js app into `.next/` |
 | `npm run icons` | Regenerate the favicon and mobile icons from the SVG |
 | `npm start` | Serve the built app and API on the same port |
 | `npm run owner:setup` | Create or replace the owner password in an interactive terminal. A reset asks for explicit confirmation and signs out existing sessions. |
-| `npm run backup` | Copy SQLite and uploaded photos to a dated folder in `backups/`, remove sessions from the copy and verify database integrity |
+| `npm run backup` | Copy the local SQLite database and photos to a dated folder in `backups/`, remove sessions from the copy and verify database integrity |
 | `npm test` | Build the app and test the database, HTTP API, server-rendered pages, metadata and icons using temporary data and local ports |
 | `npm run test:e2e` | Test shopping, owner workflows and browsing without JavaScript against an isolated server. Build first. Screenshots go to `test-results/`. |
 | `npm run format` | Format source, server, tests and scripts with Prettier |
 
 Browser tests use Chrome on macOS. Set `CHROME_PATH` to a Chromium executable elsewhere, or install the matching browser with `npx playwright-core install chromium`.
 
-### Data and backups
+### Vercel deployment
 
-`DATA_DIR` defaults to `./data`. It contains `chantaly.sqlite`, SQLite journal files and `uploads/`. Uploaded photos are converted to WebP and stored under a content hash. Keep this directory private, writable and on persistent storage. The database contains customer contact details and a salted password hash. Protect backup copies as customer data.
+Use the repository root (`./`) with the **Next.js** framework preset. [Vercel configuration](vercel.json) sets `npm run build` and the Next.js output folder. The storefront, API and dashboard require the Next.js runtime.
+
+**Until storage is connected**, the storefront displays Chantaly’s WhatsApp and telephone links. The dashboard explains that a database is required. Checkout returns HTTP 503 so a customer cannot receive a receipt for an unsaved order. Existing local data and sample prices are never published automatically.
+
+1. Create a dedicated hosted libSQL database, for example using [Turso](https://docs.turso.tech/sdk/ts/reference). A Vercel function’s [local filesystem](https://vercel.com/docs/functions/runtimes) cannot keep SQLite data across deployments.
+2. Set `TURSO_DATABASE_URL` (`libsql://…`) and `TURSO_AUTH_TOKEN` in the Vercel project's **Production** environment. Use a separate database for previews. Keep credentials server-side and out of Git. See [.env.example](.env.example).
+3. Supply the same two values to a trusted local terminal for `npm run owner:setup`. The command reads `.env.local` if present and prompts for a password without echoing it. It creates the tables and owner account. Remove the production credentials from the local environment before local development or testing.
+4. Redeploy. Sign in at `/owner` and publish the approved products in **Menu**. A fresh database starts empty. The online menu and bag appear as soon as the first visible item is saved.
+5. Verify the storefront, Arabic layout, a test order and receipt in the dashboard. Set `PUBLIC_ORIGIN` only to override the automatic Vercel domain, using a full HTTPS origin without a trailing slash.
+
+Use the database provider’s backup and restore tools for hosted data, including photos. The CLI backup command applies to local databases only.
+
+### Local data and backups
+
+`DATA_DIR` defaults to `./data`. It contains `chantaly.sqlite` and SQLite journal files. New uploads are converted to WebP and saved in the `product_images` table under a content hash. Existing files in `uploads/` remain readable and are included in local backups. Keep this directory private, writable and on persistent storage. The database contains customer contact details and a salted password hash. Protect backup copies as customer data.
 
 Run backups with the same `DATA_DIR` as the active server. To restore, stop the server, preserve the current directory, copy the backup’s database and uploads into a **fresh** data directory, then point `DATA_DIR` there and restart. Verify sign-in, a historical order and a photo. Backups run on demand.
 
-### Production startup
+### Self-hosting with persistent disk
 
 Use a separate empty data directory for a clean launch. Production mode creates no sample products. Starting production against an existing development directory retains its sample products and test orders.
 
@@ -123,7 +137,7 @@ npm run owner:setup
 npm start
 ```
 
-The server listens on `127.0.0.1` and defaults to port `4173`. Set `PORT` to change it. For public hosting, set `PUBLIC_ORIGIN` to the actual HTTPS origin without a trailing slash and use a reverse proxy on the same host that preserves the original Host header. Use a single Node service with persistent disk. Hosting only `dist/` leaves checkout and owner tools disconnected.
+The server listens on `127.0.0.1` and defaults to port `4173`. Use `npm start -- -p 3000` to select another port. For public hosting, set `PUBLIC_ORIGIN` to the actual HTTPS origin without a trailing slash and use a reverse proxy on the same host that preserves the original Host header. Keep the data directory on a persistent disk accessible to the Node service.
 
 The HTTP server checks the request origin for writes. Owner sessions use HTTP-only cookies, expire after 12 hours and are marked Secure with an HTTPS public origin. Browser-based account creation is disabled in production. Public checkout returns only the order reference, date, window and food subtotal. The app does not send automatic email or WhatsApp notifications.
 
@@ -132,5 +146,6 @@ The HTTP server checks the request origin for writes. Owner sessions use HTTP-on
 - [Storefront](src/Storefront.jsx), [checkout](src/Checkout.jsx) and [schedule](src/Schedule.jsx) implement the bilingual shopping flow.
 - [Owner access and refresh](src/Management.jsx) connects the [dashboard](src/Owner.jsx) to the server.
 - [Shared labels and formatting](src/shared.js) define categories, delivery windows, currency and Beirut dates.
-- [HTTP server](server/index.js), [owner authentication](server/auth.js) and [SQLite repository](server/store.js) handle requests, saved orders, photos and sessions.
+- [App Router pages](app) use [the shared shop renderer](app/shop.jsx) for both languages and all dish links. [Proxy](proxy.js) sets the language and a per-request script nonce.
+- [API handlers](server/api.js), [owner authentication](server/auth.js), [photo storage](server/photos.js) and [the repository](server/store.js) handle requests, orders, uploads and sessions.
 - [Sample catalog](server/menu.js) runs only when a development database is first created. Editing that file will not overwrite a saved menu.

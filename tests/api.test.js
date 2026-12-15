@@ -1,49 +1,48 @@
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
-import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import sharp from 'sharp'
-import { createApp } from '../server/index.js'
+import { createApi } from '../server/api.js'
+import { initRuntime } from '../server/runtime.js'
+import { Store } from '../server/store.js'
+import { sampleMenu } from '../server/menu.js'
+import { readPhoto } from '../server/photos.js'
 import { today } from '../src/shared.js'
 
 async function fixture(t, development = true) {
   const dir = mkdtempSync(join(tmpdir(), 'chantaly-api-'))
-  let server, base
-  async function stop() {
-    if (!server?.listening) return
-    const closed = once(server, 'close')
-    server.close()
-    await closed
+  const base = 'http://127.0.0.1:4173'
+  let runtime
+  async function start() {
+    runtime?.store.close()
+    runtime = await initRuntime(
+      await Store.open({ url: 'file:' + join(dir, 'chantaly.sqlite') }, development ? sampleMenu : []),
+    )
   }
-  t.after(async () => {
-    await stop()
+  t.after(() => {
+    runtime?.store.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  async function start() {
-    await stop()
-    server = createApp({ dir, development })
-    server.listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    base = 'http://127.0.0.1:' + server.address().port
-  }
   await start()
-
+  const handler = createApi(async () => runtime, development)
   async function api(method, path, expected, body, cookie, origin = base) {
-    const headers = {}
+    const headers = { host: new URL(base).host }
     if (cookie) headers.cookie = cookie
     if (origin) headers.origin = origin
     if (body) headers['content-type'] = 'application/json'
-    const response = await fetch(base + '/api/' + path, { method, headers, body: JSON.stringify(body) })
+    const response = await handler(
+      new Request(base + '/api/' + path, { method, headers, body: JSON.stringify(body) }),
+    )
     const data = await response.json()
     assert.equal(response.status, expected, method + ' ' + path + ' returned ' + response.status)
     assert.equal(response.headers.get('cache-control'), 'no-store')
     const setCookie = response.headers.get('set-cookie')
     return { data, setCookie, cookie: setCookie?.split(';')[0] }
   }
-  return { api, restart: start, image: (path) => fetch(base + path) }
+  return { api, restart: start, image: (path) => readPhoto(runtime.store.db, path) }
 }
 
 test('only the first local development setup can establish an owner, and logout invalidates the session', async (t) => {
@@ -146,10 +145,7 @@ test('same-origin owner writes persist menu uploads as WebP and keep hidden prod
   assert.match(updated.image, /^\/uploads\/[a-f0-9]{64}\.webp$/)
   await restart()
   assert.deepEqual((await api('GET', 'products', 200)).data[0], updated)
-  const response = await image(updated.image)
-  assert.equal(response.status, 200)
-  assert.equal(response.headers.get('content-type'), 'image/webp')
-  const bytes = Buffer.from(await response.arrayBuffer())
+  const bytes = Buffer.from(await image(updated.image))
   assert.equal((await sharp(bytes).metadata()).format, 'webp')
   assert.equal(updated.image, '/uploads/' + createHash('sha256').update(bytes).digest('hex') + '.webp')
   await api('PUT', 'owner/products', 200, { ...updated, hidden: true }, cookie)

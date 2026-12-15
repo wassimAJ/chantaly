@@ -1,3 +1,5 @@
+'use client'
+
 import { api, orderPayload } from './api'
 import { useNotice } from './Notice'
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
@@ -117,6 +119,7 @@ export default function Storefront({ initialProducts, lang, productId }) {
     search = useRef(null)
   const [notice, announce] = useNotice()
   const [products, setProducts] = useState(initialProducts)
+  const hasMenu = products.length > 0
   const current = products.find((p) => p.id === productId)
   const home = storefrontPath(lang)
   const [failure, setFailure] = useState(false)
@@ -275,19 +278,25 @@ export default function Storefront({ initialProducts, lang, productId }) {
       <button aria-current={!productId && active === 'home' ? 'page' : undefined} onClick={showHome}>
         {t('Home', 'الرئيسية')}
       </button>
-      <button
-        aria-current={active === 'menu' && cat !== 3 ? 'page' : undefined}
-        onClick={() => showMenu()}
-      >
-        {t('Our menu', 'القائمة')}
+      {hasMenu && (
+        <>
+          <button
+            aria-current={active === 'menu' && cat !== 3 ? 'page' : undefined}
+            onClick={() => showMenu()}
+          >
+            {t('Our menu', 'القائمة')}
+          </button>
+          <button
+            aria-current={active === 'menu' && cat === 3 ? 'page' : undefined}
+            onClick={() => showMenu(3)}
+          >
+            {t('Party boxes', 'علب الحفلات')}
+          </button>
+        </>
+      )}
+      <button onClick={() => (hasMenu ? setPanel('how') : showMenu())}>
+        {t('How it works', 'كيف تطلب')}
       </button>
-      <button
-        aria-current={active === 'menu' && cat === 3 ? 'page' : undefined}
-        onClick={() => showMenu(3)}
-      >
-        {t('Party boxes', 'علب الحفلات')}
-      </button>
-      <button onClick={() => setPanel('how')}>{t('How it works', 'كيف تطلب')}</button>
     </>
   )
   const ownerLink = (
@@ -340,20 +349,30 @@ export default function Storefront({ initialProducts, lang, productId }) {
     <div className="how">
       {[
         [
-          ShoppingBasket,
-          t('Choose your favorites', 'اختر ما تحبّ'),
-          t(
-            'Order individual dishes by the dozen or browse party boxes by guest count.',
-            'اطلب أصنافك المفضّلة بالدزينة أو اختر علبة حسب عدد الضيوف.',
-          ),
+          hasMenu ? ShoppingBasket : MessageCircle,
+          hasMenu ? t('Choose your favorites', 'اختر ما تحبّ') : t('Ask for the menu', 'اطلب القائمة'),
+          !hasMenu
+            ? t(
+                'Message Chantaly on WhatsApp for today’s dishes, prices and party boxes.',
+                'راسل شانتالي على واتساب لمعرفة أصناف اليوم والأسعار وعلب الحفلات.',
+              )
+            : t(
+                'Order individual dishes by the dozen or browse party boxes by guest count.',
+                'اطلب أصنافك المفضّلة بالدزينة أو اختر علبة حسب عدد الضيوف.',
+              ),
         ],
         [
           CalendarDays,
           t('Request a delivery window', 'حدّد موعد التوصيل'),
-          t(
-            'Enter your address and phone, then choose a day and time of day. Chantaly will contact you to confirm.',
-            'أدخل عنوانك ورقم هاتفك واختر اليوم والفترة. سنتواصل معك لتأكيد الموعد.',
-          ),
+          !hasMenu
+            ? t(
+                'Send your address, preferred day and time. Chantaly will confirm your delivery.',
+                'أرسل عنوانك واليوم والوقت المناسبين لك، وستؤكّد شانتالي موعد التوصيل.',
+              )
+            : t(
+                'Enter your address and phone, then choose a day and time of day. Chantaly will contact you to confirm.',
+                'أدخل عنوانك ورقم هاتفك واختر اليوم والفترة. سنتواصل معك لتأكيد الموعد.',
+              ),
         ],
         [
           Banknote,
@@ -372,11 +391,15 @@ export default function Storefront({ initialProducts, lang, productId }) {
           </div>
         </div>
       ))}
-      {whatsapp}
-      <button className="primary wide" onClick={() => showMenu()}>
-        {t('Browse menu', 'تصفّح القائمة')}
-        <ArrowRight className="flip" size={18} />
-      </button>
+      {hasMenu && (
+        <>
+          {whatsapp}
+          <button className="primary wide" onClick={() => showMenu()}>
+            {t('Browse menu', 'تصفّح القائمة')}
+            <ArrowRight className="flip" size={18} />
+          </button>
+        </>
+      )}
     </div>
   )
   return (
@@ -409,15 +432,17 @@ export default function Storefront({ initialProducts, lang, productId }) {
             <nav>{nav}</nav>
             <div className="tools">
               {switchLang}
-              <button
-                className="primary bag-button"
-                aria-label={t('Your bag, ', 'سلّتك ') + count}
-                onClick={() => setPanel('bag')}
-              >
-                <ShoppingBag size={19} />
-                <span>{t('Bag', 'السلة')}</span>
-                <b>{count}</b>
-              </button>
+              {hasMenu && (
+                <button
+                  className="primary bag-button"
+                  aria-label={t('Your bag, ', 'سلّتك ') + count}
+                  onClick={() => setPanel('bag')}
+                >
+                  <ShoppingBag size={19} />
+                  <span>{t('Bag', 'السلة')}</span>
+                  <b>{count}</b>
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -518,57 +543,82 @@ export default function Storefront({ initialProducts, lang, productId }) {
                       'من الفطاير الذهبية للكبّة المقرمشة، اطلب أصنافك المفضّلة بالدزينة أو شارك أحبابك علبة مشكّلة.',
                     )}
                   </p>
-                  <div className="hero-actions">
-                    <a
-                      className="primary"
-                      href="#menu"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        showMenu()
-                      }}
-                    >
-                      {t('Explore menu', 'تصفّح القائمة')}
-                      <ArrowDown size={18} />
-                    </a>
-                    <button className="when" onClick={schedule}>
-                      <CalendarDays size={19} />
-                      {slot.date ? summary(slot) : t('Schedule delivery', 'حدّد موعد التوصيل')}
-                    </button>
-                  </div>
+                  {hasMenu ? (
+                    <div className="hero-actions">
+                      <a
+                        className="primary"
+                        href="#menu"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          showMenu()
+                        }}
+                      >
+                        {t('Explore menu', 'تصفّح القائمة')}
+                        <ArrowDown size={18} />
+                      </a>
+                      <button className="when" onClick={schedule}>
+                        <CalendarDays size={19} />
+                        {slot.date ? summary(slot) : t('Schedule delivery', 'حدّد موعد التوصيل')}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="hero-actions">
+                      <a
+                        className="primary"
+                        href="https://wa.me/96181516967"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <MessageCircle size={19} />
+                        {t('Order on WhatsApp', 'اطلب عبر واتساب')}
+                      </a>
+                      <a className="when" href="tel:+96181516967" dir="ltr">
+                        +961 81 516 967
+                      </a>
+                    </div>
+                  )}
                 </div>
               </div>
             </section>
           )}
           <section id="menu" className="menu wrap" ref={menu}>
-            <div className="menu-top">
-              <h2>{t('Our menu', 'قائمتنا')}</h2>
-              <div className="cat-list">
-                {[t('All items', 'الكل'), ...(ar ? arCategories : categories)].map((c, i) => (
-                  <button
-                    key={c}
-                    aria-pressed={cat === i - 1}
-                    onClick={() => {
-                      setCat(i - 1)
-                      setQuery('')
-                    }}
-                  >
-                    {c}
-                  </button>
-                ))}
+            {!hasMenu && (
+              <div className="contact-order">
+                <h2>{t('How to order', 'طريقة الطلب')}</h2>
+                {info}
               </div>
-              <button
-                className="round search"
-                aria-label={t('Search menu', 'ابحث في القائمة')}
-                aria-expanded={searching}
-                onClick={() => {
-                  setQuery('')
-                  setSearching(!searching)
-                }}
-              >
-                {searching ? <X size={20} /> : <Search size={20} />}
-              </button>
-            </div>
-            {searching && (
+            )}
+            {hasMenu && (
+              <div className="menu-top">
+                <h2>{t('Our menu', 'قائمتنا')}</h2>
+                <div className="cat-list">
+                  {[t('All items', 'الكل'), ...(ar ? arCategories : categories)].map((c, i) => (
+                    <button
+                      key={c}
+                      aria-pressed={cat === i - 1}
+                      onClick={() => {
+                        setCat(i - 1)
+                        setQuery('')
+                      }}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="round search"
+                  aria-label={t('Search menu', 'ابحث في القائمة')}
+                  aria-expanded={searching}
+                  onClick={() => {
+                    setQuery('')
+                    setSearching(!searching)
+                  }}
+                >
+                  {searching ? <X size={20} /> : <Search size={20} />}
+                </button>
+              </div>
+            )}
+            {hasMenu && searching && (
               <div className="menu-search">
                 <Search size={19} />
                 <input
@@ -626,17 +676,6 @@ export default function Storefront({ initialProducts, lang, productId }) {
                 )
               })}
             </div>
-            {!failure && !products.length && (
-              <div className="empty">
-                <p>
-                  {t(
-                    'Our menu is being updated. Contact us for today’s dishes.',
-                    'نحدّث قائمة الطعام. تواصل معنا لمعرفة أصناف اليوم.',
-                  )}
-                </p>
-                {whatsapp}
-              </div>
-            )}
             {!!products.length && !list.length && (
               <div className="empty">
                 <Search />
@@ -652,8 +691,10 @@ export default function Storefront({ initialProducts, lang, productId }) {
           <div className="wrap">
             <Logo />
             {whatsapp}
-            <button onClick={() => setPanel('how')}>{t('How to order', 'طريقة الطلب')}</button>
-            <button onClick={schedule}>{t('Schedule delivery', 'موعد التوصيل')}</button>
+            <button onClick={() => (hasMenu ? setPanel('how') : showMenu())}>
+              {t('How to order', 'طريقة الطلب')}
+            </button>
+            {hasMenu && <button onClick={schedule}>{t('Schedule delivery', 'موعد التوصيل')}</button>}
             {ownerLink}
           </div>
         </footer>
@@ -662,7 +703,7 @@ export default function Storefront({ initialProducts, lang, productId }) {
         <Drawer title={t('Chantaly', 'شانتالي')} onClose={close}>
           <div className="mob-links">
             {nav}
-            <button onClick={schedule}>{t('Schedule delivery', 'موعد التوصيل')}</button>
+            {hasMenu && <button onClick={schedule}>{t('Schedule delivery', 'موعد التوصيل')}</button>}
             {whatsapp}
             {ownerLink}
           </div>
