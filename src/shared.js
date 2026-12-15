@@ -57,3 +57,9 @@ export const blank = (staff = false) => ({
   items: [],
   total: 0,
 })
+
+// A catalog ID stays stable when the owner changes a translation or price.
+export function storefrontPath(lang, product) {
+  const prefix = lang === 'ar' ? '/ar' : ''
+  return product ? prefix + '/menu/' + encodeURIComponent(product.id) : prefix || '/'
+}

@@ -9,27 +9,28 @@ import { Store } from './store.js'
 import { OwnerAuth } from './auth.js'
 import { dataDir, prepareDir, httpError } from './config.js'
 import { sampleMenu } from './menu.js'
+import { servePage } from './pages.js'
 
 const formats = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 }
 const photoPath = /^\/uploads\/[a-f0-9]{64}\.webp$/
 
 async function serveStatic(path, res, dir) {
-  if (path === '/owner' || path === '/owner/') {
-    res.setHeader('X-Robots-Tag', 'noindex')
-    path = '/index.html'
-  }
-  if (path === '/') path = '/index.html'
   const upload = photoPath.test(path)
   if (
     !upload &&
-    !/^\/(?:index\.html|app\.(?:js|css)|licenses\.txt|assets\/(?:hero|chef|i[0-7])\.webp|fonts\/[a-zA-Z0-9_-]+\.woff2|chunks\/[a-zA-Z0-9_-]+\.js)$/.test(
+    !/^\/(?:favicon\.(?:ico|svg)|(?:favicon-96x96|apple-touch-icon|icon-192|icon-512)\.png|site\.webmanifest|assets\/share\.jpg|app\.(?:js|css)|licenses\.txt|assets\/(?:hero|chef|i[0-7])\.webp|fonts\/[a-zA-Z0-9_-]+\.woff2|chunks\/[a-zA-Z0-9_-]+\.js)$/.test(
       path,
     )
   )
@@ -137,8 +138,10 @@ export function createApp({
       const path = req.url.split('?')[0]
       if (!path.startsWith('/api/')) {
         if (!['GET', 'HEAD'].includes(req.method)) throw httpError(405, 'Method not allowed.')
+        if (servePage({ path, origin: origin || 'http://' + host, store, development, res })) return
         return await serveStatic(path, res, dir)
       }
+      res.setHeader('X-Robots-Tag', 'noindex')
       if (req.method !== 'GET' && req.headers.origin !== (origin || 'http://' + host))
         throw httpError(403, 'The request must come from this site.')
       const route = req.method + ' ' + path
@@ -185,7 +188,7 @@ export function createApp({
       throw httpError(404, 'Unknown route.')
     } catch (error) {
       if (res.destroyed || res.headersSent) return
-      if (!error.status) console.error('Request failed:', error.code || error.name)
+      if (!error.status) console.error('Request failed:', development ? error : error.code || error.name)
       json(
         res,
         { error: error.status ? error.message : 'Unable to process this request. Please try again.' },

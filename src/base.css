@@ -1639,3 +1639,144 @@ footer .brand span {
     font-size: 10px;
   }
 }
+.brand-home,
+.food-info,
+.language,
+.hero-actions .primary {
+  color: inherit;
+  text-decoration: none;
+}
+.hero-actions .primary {
+  color: white;
+}
+.product {
+  padding-block: 32px 55px;
+  border-bottom: 1px solid var(--line);
+}
+.back-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--wine);
+  margin-bottom: 26px;
+}
+.back-menu:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.product-view {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: clamp(30px, 5vw, 72px);
+}
+.product-photo {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 24px;
+}
+.product .detail {
+  min-width: 0;
+  padding-top: clamp(0px, 1.5vw, 24px);
+  max-width: 540px;
+  gap: 17px;
+}
+.product .kicker {
+  align-self: flex-start;
+  margin: 0;
+}
+.product h1 {
+  font: 600 clamp(38px, 4.2vw, 68px)/1.03 var(--serif);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.product .line {
+  justify-content: flex-start;
+  gap: 18px;
+}
+.product .line strong {
+  order: -1;
+  font: 600 26px/1.15 var(--serif);
+}
+.product .line b {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.product .detail p {
+  font-size: 17px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.product .detail-actions {
+  position: static;
+  padding: 0;
+  border: none;
+  gap: 18px;
+}
+.product .detail-actions .primary {
+  min-height: 48px;
+}
+.product .counter button {
+  height: 42px;
+  width: 42px;
+}
+.product .when {
+  align-self: flex-start;
+  min-height: 36px;
+}
+.product .contents h2 {
+  font: 600 24px/1.3 var(--serif);
+  margin-block: 3px 16px;
+}
+.product .contents .line {
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.product .contents b {
+  flex-shrink: 0;
+}
+[dir='rtl'] .product h1 {
+  line-height: 1.3;
+  letter-spacing: normal;
+}
+@media (max-width: 760px) {
+  .product {
+    padding-block: 17px 24px;
+  }
+  .back-menu {
+    margin-bottom: 16px;
+  }
+  .product-view {
+    grid-template-columns: 100%;
+    gap: 20px;
+  }
+  .product-photo {
+    aspect-ratio: 1.55;
+    border-radius: 17px;
+  }
+  .product .detail {
+    max-width: none;
+    padding: 0;
+    gap: 13px;
+  }
+  .product .detail p {
+    font-size: 15px;
+  }
+  .product .detail-actions {
+    gap: 12px;
+  }
+  .product .counter button {
+    height: 35px;
+    width: 35px;
+  }
+  .product .detail-actions .primary {
+    font-size: 14px;
+    padding-inline: 12px;
+  }
+}

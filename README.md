@@ -15,14 +15,14 @@ npm ci
 npm run dev
 ```
 
-1. Open the [storefront](http://127.0.0.1:4173/) or the [owner dashboard](http://127.0.0.1:4173/owner).
+1. Open the storefront in [English](http://127.0.0.1:4173/) or [Arabic](http://127.0.0.1:4173/ar), or open the [owner dashboard](http://127.0.0.1:4173/owner).
 2. On the first local visit to the dashboard, create a password of at least 12 characters. There is one owner account and no default password. This setup screen is available only on the loopback development server and disappears after setup.
 3. In **Menu**, edit the product titles, descriptions, photos, selling units, box contents and USD prices. Expand **Arabic translation** to add Arabic text. Missing translations fall back to English.
 4. Place a test order and check **Orders → Pending**. Confirm it, then open **Kitchen** for the requested day.
 
 The first development run creates ten editable sample products and zero orders. Example prices, descriptions, photos and box contents need Chantaly’s approval before launch. Changes persist across restarts. **Orders placed in this app are saved**, including local test orders. Automated tests use separate temporary databases.
 
-The dev server watches browser code. Refresh the browser after changes. Restart the server after changing backend files, public assets or environment variables. Stop it with Ctrl+C.
+The dev server watches the React code for both browser and server rendering. Refresh the browser after changes. Restart the server after changing backend files, public assets or environment variables. Stop it with Ctrl+C.
 
 ## Brand and theme
 
@@ -61,6 +61,17 @@ Use `var(--serif)` for editorial headings and `var(--sans)` for interface copy. 
 - [Storefront](src/Storefront.jsx) uses Lucide line icons, rounded buttons and a sticky navigation bar. [Drawers](src/Drawer.jsx) use native dialogs, keyboard dismissal and focus return. Reduced-motion preferences disable transitions.
 - [Owner styles](src/owner.css) and [checkout styles](src/checkout.css) contain the working layouts. Preserve written status labels alongside colors and keep delivery notes separate from kitchen notes.
 - [Public assets](public/assets) include the chef crop from the supplied Chantaly artwork, a generated sample platter and eight sample menu images. Replace the hero at `public/assets/hero.webp` and the mark at `public/assets/chef.webp`. Use the dashboard to replace individual product photos. The build serves local assets without a third-party font or image service.
+- The [favicon](public/favicon.svg) uses a cream C and a gold heart on burgundy. Run `npm run icons` after editing the SVG, then rebuild. Commit the generated ICO, PNG and Apple touch icons alongside the SVG. The [web manifest](public/site.webmanifest) uses the 192 px and 512 px versions.
+
+## Search and link previews
+
+The server sends a complete menu at `/` and `/ar`. Each dish has a permanent link at `/menu/{id}` and `/ar/menu/{id}`. Editing a name or price keeps the link intact. The language switch opens the same dish in the other language. Visitors can browse without JavaScript and use WhatsApp to order. Checkout and dashboard controls need JavaScript.
+
+[Page metadata](server/metadata.js) provides localized titles, descriptions, canonical links, reciprocal English and Arabic alternatives, and English as the default. The menu lists public dishes in JSON-LD. Each dish page describes one product and its current USD offer. Add both translations and an accurate photo to each dish before launch. Link previews use the dish photo when available. The build generates a 1200 × 630 JPEG from the hero for other previews.
+
+[Public routes](server/pages.js) generate [robots.txt](http://127.0.0.1:4173/robots.txt) and the [XML sitemap](http://127.0.0.1:4173/sitemap.xml) from the current catalog. Hiding or archiving a dish removes both URLs from the sitemap and makes them return HTTP 404. The owner dashboard and API send `noindex` and stay out of the sitemap. The dashboard remains accessible to crawlers so they can read that directive.
+
+At launch, set `PUBLIC_ORIGIN` to the final HTTPS origin before starting the server. Check that the deployed sitemap, canonical links and share images use that domain. Submit `/sitemap.xml` in Google Search Console and check a live dish in the [Rich Results Test](https://search.google.com/test/rich-results).
 
 ## Ordering and management
 
@@ -76,19 +87,20 @@ Use `var(--serif)` for editorial headings and `var(--sans)` for interface copy. 
 | Kitchen | Choose a day to total confirmed and preparing orders. A selling unit such as `12 pieces` contributes individual pieces. Party boxes contribute their component quantities. Use consistent component names so matching items combine. The packing list retains customer requests. |
 | Catalog | Hide items temporarily or archive and restore them. Each saved order retains its original items, prices and box contents. Concurrent edits are checked by version. |
 
-The customer’s tab keeps the bag, item requests, language and delivery preference in session storage for the current day. The server stores the actual orders. The owner interface is in English and can edit both language versions of products.
+The URL sets the language. The customer’s tab keeps the bag, item requests and delivery preference in session storage for the current day. The server stores the actual orders. The owner interface is in English and can edit both language versions of products.
 
 ## Operations
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Build and watch the frontend, then start the local app |
-| `npm run build` | Bundle the production React app, CSS, fonts and assets into `dist/` |
+| `npm run build` | Build the React client and server renderer, CSS, fonts and share image in `dist/` |
+| `npm run icons` | Regenerate the favicon and mobile icons from the SVG |
 | `npm start` | Serve the built app and API on the same port |
 | `npm run owner:setup` | Create or replace the owner password in an interactive terminal. A reset asks for explicit confirmation and signs out existing sessions. |
 | `npm run backup` | Copy SQLite and uploaded photos to a dated folder in `backups/`, remove sessions from the copy and verify database integrity |
-| `npm test` | Run database and HTTP integration tests using temporary data and local ports |
-| `npm run test:e2e` | Run two browser sessions against an isolated server. Build first. Screenshots go to `test-results/`. |
+| `npm test` | Build the app and test the database, HTTP API, server-rendered pages, metadata and icons using temporary data and local ports |
+| `npm run test:e2e` | Test shopping, owner workflows and browsing without JavaScript against an isolated server. Build first. Screenshots go to `test-results/`. |
 | `npm run format` | Format source, server, tests and scripts with Prettier |
 
 Browser tests use Chrome on macOS. Set `CHROME_PATH` to a Chromium executable elsewhere, or install the matching browser with `npx playwright-core install chromium`.

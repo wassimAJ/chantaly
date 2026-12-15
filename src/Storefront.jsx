@@ -3,6 +3,7 @@ import { useNotice } from './Notice'
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Truck,
@@ -15,8 +16,6 @@ import {
   Minus,
   Trash2,
   Search,
-  Check,
-  ChevronRight,
   CalendarCheck2,
   Banknote,
   LayoutDashboard,
@@ -36,6 +35,7 @@ import {
   sum,
   available,
   blank,
+  storefrontPath,
 } from './shared'
 import { Schedule } from './Schedule'
 import { Drawer } from './Drawer'
@@ -48,9 +48,8 @@ function restore() {
     const state = JSON.parse(sessionStorage.getItem(key))
     if (state?.day === today()) return state
   } catch {}
-  return { cart: {}, notes: {}, lang: 'en', slot: emptySlot }
+  return { cart: {}, notes: {}, slot: emptySlot }
 }
-const start = restore()
 function HeartMark() {
   return (
     <svg viewBox="0 0 68 66" className="heart" fill="none" aria-hidden="true">
@@ -80,14 +79,15 @@ function Logo() {
     </span>
   )
 }
-function Counter({ value, onChange, t }) {
+function Counter({ value, onChange, t, removable = true }) {
   return (
     <div className="counter">
       <button
-        aria-label={value === 1 ? t('Remove', 'حذف') : t('Decrease', 'إنقاص')}
+        disabled={!removable && value === 1}
+        aria-label={removable && value === 1 ? t('Remove', 'حذف') : t('Decrease', 'إنقاص')}
         onClick={() => onChange(value - 1)}
       >
-        {value === 1 ? <Trash2 size={15} /> : <Minus size={16} />}
+        {removable && value === 1 ? <Trash2 size={15} /> : <Minus size={16} />}
       </button>
       <b>{value}</b>
       <button
@@ -100,16 +100,14 @@ function Counter({ value, onChange, t }) {
     </div>
   )
 }
-export default function Storefront() {
-  const [cart, setCart] = useState(start.cart),
-    [lang, setLang] = useState(start.lang),
-    [slot, setSlot] = useState(start.slot)
-  const [notes, setNotes] = useState(start.notes),
+export default function Storefront({ initialProducts, lang, productId }) {
+  const [cart, setCart] = useState({}),
+    [slot, setSlot] = useState(emptySlot)
+  const [notes, setNotes] = useState({}),
     [productNote, setProductNote] = useState('')
   const [panel, setPanel] = useState(''),
     [receipt, setReceipt] = useState(null),
     [draftSlot, setDraftSlot] = useState(emptySlot),
-    [current, setCurrent] = useState(null),
     [qty, setQty] = useState(1)
   const [cat, setCat] = useState(-1),
     [query, setQuery] = useState(''),
@@ -118,10 +116,11 @@ export default function Storefront() {
   const menu = useRef(null),
     search = useRef(null)
   const [notice, announce] = useNotice()
-  const [products, setProducts] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [products, setProducts] = useState(initialProducts)
+  const current = products.find((p) => p.id === productId)
+  const home = storefrontPath(lang)
   const [failure, setFailure] = useState(false)
-  const [orderId, setOrderId] = useState(() => start.orderId || crypto.randomUUID())
+  const [orderId, setOrderId] = useState(null)
   const [orderDraft, setOrderDraft] = useState(null)
   const revision = useRef(0)
   const load = useCallback(async () => {
@@ -133,12 +132,9 @@ export default function Storefront() {
       setFailure(false)
     } catch {
       if (run === revision.current) setFailure(true)
-    } finally {
-      if (run === revision.current) setLoading(false)
     }
   }, [])
   useEffect(() => {
-    load()
     const refetch = () => {
       if (!document.hidden) load()
     }
@@ -152,12 +148,11 @@ export default function Storefront() {
     t = (a, b) => (ar ? b : a),
     loc = (p) => localize(p, ar ? 'ar' : 'en'),
     slots = ar ? arabicWindows : windows
-  const visible = products
-  const items = visible
+  const items = products
       .filter((p) => cart[p.id] > 0)
       .map((p) => ({ ...p, qty: cart[p.id], comment: notes[p.id] || '' })),
     count = items.reduce((s, p) => s + p.qty, 0)
-  const list = visible.filter(
+  const list = products.filter(
     (p) =>
       (cat === -1 || p.category === categories[cat]) &&
       [p.name, p.ar, p.description, p.descriptionAr]
@@ -165,23 +160,33 @@ export default function Storefront() {
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
   )
-  const pick = (p) => {
-    setCurrent(p)
-    setProductNote(notes[p.id] || '')
-    setQty(1)
-    setPanel('detail')
-  }
   const close = () => setPanel('')
+  // The first render must match the public HTML. Restore private state only in the browser.
   useLayoutEffect(() => {
-    document.documentElement.lang = ar ? 'ar' : 'en'
-    document.documentElement.dir = ar ? 'rtl' : 'ltr'
-    document.title = t('Chantaly · Lebanese kitchen', 'شانتالي · مطبخ لبناني')
-  }, [ar])
+    function restoreBag() {
+      const saved = restore()
+      setCart(saved.cart)
+      setSlot(saved.slot)
+      setNotes(saved.notes)
+      setProductNote(saved.notes[productId] || '')
+      setOrderId(saved.orderId || crypto.randomUUID())
+    }
+    restoreBag()
+    const resume = (event) => {
+      if (event.persisted) {
+        restoreBag()
+        load()
+      }
+    }
+    window.addEventListener('pageshow', resume)
+    return () => window.removeEventListener('pageshow', resume)
+  }, [productId, load])
   useEffect(() => {
+    if (!orderId) return
     try {
-      sessionStorage.setItem(key, JSON.stringify({ orderId, cart, notes, slot, lang, day: today() }))
+      sessionStorage.setItem(key, JSON.stringify({ orderId, cart, notes, slot, day: today() }))
     } catch {}
-  }, [orderId, cart, notes, slot, lang])
+  }, [orderId, cart, notes, slot])
   useEffect(() => {
     function scroll() {
       setActive(menu.current?.getBoundingClientRect().top <= 120 ? 'menu' : 'home')
@@ -194,6 +199,7 @@ export default function Storefront() {
     if (searching) search.current?.focus()
   }, [searching])
   function editNote(id, comment) {
+    if (id === productId) setProductNote(comment)
     setNotes((old) => ({ ...old, [id]: comment }))
   }
   function changeQty(p, n) {
@@ -226,6 +232,7 @@ export default function Storefront() {
       setNotes({})
       setSlot(emptySlot)
       setOrderDraft(null)
+      setProductNote('')
       setOrderId(crypto.randomUUID())
       setReceipt(saved)
       setPanel('success')
@@ -256,12 +263,16 @@ export default function Storefront() {
     }
   }
   const showHome = () => {
+    if (productId) {
+      location.assign(home)
+      return
+    }
     close()
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
   const nav = (
     <>
-      <button aria-current={active === 'home' ? 'page' : undefined} onClick={showHome}>
+      <button aria-current={!productId && active === 'home' ? 'page' : undefined} onClick={showHome}>
         {t('Home', 'الرئيسية')}
       </button>
       <button
@@ -315,10 +326,10 @@ export default function Storefront() {
     </label>
   )
   const switchLang = (
-    <button className="language" onClick={() => setLang(ar ? 'en' : 'ar')}>
+    <a className="language" href={storefrontPath(ar ? 'en' : 'ar', current)} hrefLang={ar ? 'en' : 'ar'}>
       <Globe2 size={17} />
       <span lang={ar ? 'en' : 'ar'}>{t('العربية', 'English')}</span>
-    </button>
+    </a>
   )
   const summary = (val) => (
     <span>
@@ -392,9 +403,9 @@ export default function Storefront() {
             >
               <Menu size={24} />
             </button>
-            <button onClick={showHome}>
+            <a href={home} className="brand-home">
               <Logo />
-            </button>
+            </a>
             <nav>{nav}</nav>
             <div className="tools">
               {switchLang}
@@ -411,43 +422,124 @@ export default function Storefront() {
           </div>
         </header>
         <main>
-          <section className="hero">
-            <img className="scene" alt="" src="/assets/hero.webp" />
-            <div className="wrap">
-              <div className="hero-copy">
-                <div className="kicker">
-                  <Sprig />
-                  {t('Homemade in Lebanon', 'من مطبخنا في لبنان')}
-                  <Sprig />
-                </div>
-                <h1>
-                  {t('Lebanese bites,', 'لقمات لبنانية،')}
-                  <br />
-                  <em>
-                    {t('made with love', 'محضّرة بحبّ')}
-                    <HeartMark />
-                  </em>
-                </h1>
-                <p>
-                  {t(
-                    'From golden fatayer to crispy kibbeh, order your favorites by the dozen or share a party box.',
-                    'من الفطاير الذهبية للكبّة المقرمشة، اطلب أصنافك المفضّلة بالدزينة أو شارك أحبابك علبة مشكّلة.',
-                  )}
-                </p>
-                <div className="hero-actions">
-                  <button className="primary" onClick={() => showMenu()}>
-                    {t('Explore menu', 'تصفّح القائمة')}
-                    <ArrowDown size={18} />
-                  </button>
+          {current ? (
+            <article className="product wrap">
+              <a className="back-menu" href={home + '#menu'}>
+                <ArrowLeft size={17} className="flip" />
+                {t('Back to menu', 'العودة إلى القائمة')}
+              </a>
+              <div className="product-view">
+                <img
+                  className="product-photo"
+                  src={photo(current)}
+                  fetchPriority="high"
+                  alt={loc(current).name}
+                />
+                <div className="detail">
+                  <div className="kicker">
+                    <Sprig />
+                    {(ar ? arCategories : categories)[categories.indexOf(current.category)]}
+                  </div>
+                  <h1>{loc(current).name}</h1>
+                  <div className="line">
+                    <b>{loc(current).unit}</b>
+                    <strong dir="ltr">{money(current.price)}</strong>
+                  </div>
+                  <p>{loc(current).description}</p>
+                  {itemField(productNote, setProductNote)}
+                  <div className="detail-actions">
+                    <Counter t={t} value={qty} removable={false} onChange={setQty} />
+                    <button
+                      className="primary"
+                      disabled={qty + (cart[current.id] || 0) > 999}
+                      onClick={() => {
+                        changeQty(current, (cart[current.id] || 0) + qty)
+                        editNote(current.id, productNote)
+                        setQty(1)
+                        setPanel('bag')
+                      }}
+                    >
+                      {t('Add to bag', 'أضف إلى السلة')} ·{' '}
+                      <bdi dir="ltr">{money(qty * current.price)}</bdi>
+                    </button>
+                  </div>
+
                   <button className="when" onClick={schedule}>
-                    <CalendarDays size={19} />
+                    <CalendarDays size={18} />
                     {slot.date ? summary(slot) : t('Schedule delivery', 'حدّد موعد التوصيل')}
                   </button>
+                  {!!current.contents?.length && (
+                    <div className="contents">
+                      <h2>{t('Inside the box', 'محتويات العلبة')}</h2>
+                      {current.contents.map((c, i) => (
+                        <div className="line" key={i}>
+                          <span>{ar ? c.ar || c.name : c.name}</span>
+                          <b>× {c.qty}</b>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
+            </article>
+          ) : productId ? (
+            <div className="empty">
+              <h1>{t('This dish is unavailable', 'هذا الصنف غير متاح')}</h1>
             </div>
-          </section>
-          <section className="menu wrap" ref={menu}>
+          ) : (
+            <section className="hero">
+              <img
+                className="scene"
+                alt={t(
+                  'Lebanese kibbeh, fatayer and cheese rolls with labneh',
+                  'كبّة وفطاير ورقاقات بالجبنة مع لبنة',
+                )}
+                fetchPriority="high"
+                src="/assets/hero.webp"
+              />
+              <div className="wrap">
+                <div className="hero-copy">
+                  <div className="kicker">
+                    <Sprig />
+                    {t('Homemade in Lebanon', 'من مطبخنا في لبنان')}
+                    <Sprig />
+                  </div>
+                  <h1>
+                    {t('Lebanese bites,', 'لقمات لبنانية،')}
+                    <br />
+                    <em>
+                      {t('made with love', 'محضّرة بحبّ')}
+                      <HeartMark />
+                    </em>
+                  </h1>
+                  <p>
+                    {t(
+                      'From golden fatayer to crispy kibbeh, order your favorites by the dozen or share a party box.',
+                      'من الفطاير الذهبية للكبّة المقرمشة، اطلب أصنافك المفضّلة بالدزينة أو شارك أحبابك علبة مشكّلة.',
+                    )}
+                  </p>
+                  <div className="hero-actions">
+                    <a
+                      className="primary"
+                      href="#menu"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        showMenu()
+                      }}
+                    >
+                      {t('Explore menu', 'تصفّح القائمة')}
+                      <ArrowDown size={18} />
+                    </a>
+                    <button className="when" onClick={schedule}>
+                      <CalendarDays size={19} />
+                      {slot.date ? summary(slot) : t('Schedule delivery', 'حدّد موعد التوصيل')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+          <section id="menu" className="menu wrap" ref={menu}>
             <div className="menu-top">
               <h2>{t('Our menu', 'قائمتنا')}</h2>
               <div className="cat-list">
@@ -500,19 +592,14 @@ export default function Storefront() {
                 <button onClick={load}>{t('Try again', 'حاول مجددًا')}</button>
               </p>
             )}
-            {loading && (
-              <div className="empty" role="status">
-                {t('Loading menu…', 'جارٍ تحميل القائمة…')}
-              </div>
-            )}
             <div className="food-grid">
               {list.map((p) => {
                 const item = loc(p)
                 return (
                   <article key={p.id} className="food">
-                    <button className="food-info" onClick={() => pick(p)}>
+                    <a className="food-info" href={storefrontPath(lang, p)}>
                       <span className="food-pic">
-                        <img src={photo(p)} alt="" />
+                        <img src={photo(p)} alt={item.name} loading="lazy" decoding="async" />
                       </span>
                       <h3>{item.name}</h3>
                       <div>
@@ -521,7 +608,7 @@ export default function Storefront() {
                         {item.unit}
                       </div>
                       {!!p.contents?.length && <p>{item.description}</p>}
-                    </button>
+                    </a>
                     {cart[p.id] > 0 ? (
                       <div className="quick has">
                         <Counter value={cart[p.id]} onChange={(n) => changeQty(p, n)} t={t} />
@@ -539,7 +626,7 @@ export default function Storefront() {
                 )
               })}
             </div>
-            {!loading && !failure && !products.length && (
+            {!failure && !products.length && (
               <div className="empty">
                 <p>
                   {t(
@@ -550,7 +637,7 @@ export default function Storefront() {
                 {whatsapp}
               </div>
             )}
-            {!loading && !!products.length && !list.length && (
+            {!!products.length && !list.length && (
               <div className="empty">
                 <Search />
                 <p>{t('No items found.', 'لا توجد نتائج.')}</p>
@@ -617,44 +704,6 @@ export default function Storefront() {
                 {t('Clear preference', 'إزالة الموعد')}
               </button>
             )}
-          </div>
-        </Drawer>
-      )}
-      {panel === 'detail' && (
-        <Drawer title={loc(current).name} onClose={close}>
-          <div className="detail">
-            <img src={photo(current)} alt={loc(current).name} />
-            <div className="line">
-              <b>{loc(current).unit}</b>
-              <strong dir="ltr">{money(current.price)}</strong>
-            </div>
-            <p>{loc(current).description}</p>
-            {itemField(productNote, setProductNote)}
-            {!!current.contents?.length && (
-              <div className="contents">
-                <h3>{t('Inside the box', 'محتويات العلبة')}</h3>
-                {current.contents.map((c, i) => (
-                  <div className="line" key={i}>
-                    <span>{ar ? c.ar || c.name : c.name}</span>
-                    <b>× {c.qty}</b>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="detail-actions">
-              <Counter t={t} value={qty} onChange={(n) => (n ? setQty(n) : close())} />
-              <button
-                className="primary"
-                disabled={qty + (cart[current.id] || 0) > 999}
-                onClick={() => {
-                  changeQty(current, (cart[current.id] || 0) + qty)
-                  editNote(current.id, productNote)
-                  setPanel('bag')
-                }}
-              >
-                {t('Add to bag', 'أضف إلى السلة')} · <bdi dir="ltr">{money(qty * current.price)}</bdi>
-              </button>
-            </div>
           </div>
         </Drawer>
       )}
