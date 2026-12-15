@@ -78,7 +78,6 @@ svg {
 .primary,
 .secondary,
 .round,
-.dash-link,
 .language,
 .brand,
 .when,
@@ -157,21 +156,6 @@ svg {
   font-style: normal;
   font-size: 12px;
   margin: 0 3px;
-}
-.shop .dash-link {
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 550;
-}
-.ribbon .dash-link {
-  position: absolute;
-  inset-inline-end: 0;
-  color: #fff3e4;
-  height: 100%;
-}
-.shop .dash-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .mast {
   background: #fffaf0;
@@ -1107,9 +1091,6 @@ footer .brand span {
     flex-wrap: wrap;
     gap: 20px;
   }
-  .ribbon .dash-link {
-    font-size: 12px;
-  }
   .ribbon .wrap {
     justify-content: start;
   }
@@ -1130,9 +1111,6 @@ footer .brand span {
   }
   .ribbon svg {
     width: 14px;
-  }
-  .ribbon .dash-link {
-    display: none;
   }
   .mast > .wrap {
     height: 68px;
@@ -1413,11 +1391,6 @@ footer .brand span {
 .bag-button {
   white-space: nowrap;
 }
-.mob-links .dash-link {
-  font-size: 15px;
-  gap: 6px;
-  justify-content: start;
-}
 :lang(ar) input,
 :lang(ar) textarea,
 .owner-main [dir='rtl'],
@@ -1431,21 +1404,6 @@ footer .brand span {
 .owner-slot small,
 .owner-line b {
   overflow-wrap: anywhere;
-}
-@media (max-width: 680px) {
-  .ribbon .dash-link {
-    display: flex;
-    min-width: 28px;
-    justify-content: end;
-  }
-  .ribbon .dash-link span,
-  .ribbon .dash-link svg:last-child {
-    display: none;
-  }
-  .ribbon .dash-link svg:first-child {
-    width: 16px;
-    height: 16px;
-  }
 }
 @media (max-width: 360px) {
   .ribbon .wrap {
@@ -1572,16 +1530,6 @@ footer .brand span {
   .ribbon .wrap {
     justify-content: center;
   }
-  .ribbon .dash-link span {
-    display: none;
-  }
-  .ribbon .dash-link svg:last-child {
-    display: none;
-  }
-  .ribbon .dash-link {
-    min-width: 32px;
-    justify-content: end;
-  }
 }
 @media (max-width: 680px) {
   .ribbon .whatsapp span {
@@ -1609,17 +1557,12 @@ footer .brand span {
   .ribbon .wrap > span {
     gap: 4px;
   }
-  .ribbon .whatsapp,
-  .ribbon .dash-link {
+  .ribbon .whatsapp {
     min-width: 21px;
   }
   .ribbon {
     font-size: 9.5px;
   }
-}
-.dash-link {
-  color: var(--wine);
-  text-decoration: none;
 }
 .ribbon .wrap > .currency {
   position: absolute;

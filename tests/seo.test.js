@@ -132,6 +132,7 @@ test('storefront HTML contains the localized menu, canonical links and share met
     const policy = response.headers.get('content-security-policy') || ''
     assert.match(policy, /img-src[^;]*https:\/\/\*\.public\.blob\.vercel-storage\.com/)
     const html = await response.text()
+    assert.doesNotMatch(html, /href=["']\/owner["']/i)
     const [root] = tags(html, 'html')
     assert.equal(root.lang, lang)
     assert.equal(root.dir, dir)
@@ -197,6 +198,7 @@ test('the sitemap includes only public pages and live menu items in both languag
         continue
       }
       const html = await (await get(path, /^text\/html/i)).text()
+      assert.doesNotMatch(html, /href=["']\/owner["']/i)
       expected.push(base + path)
       const links = tags(html, 'link')
       assert.equal(links.find((tag) => tag.rel === 'canonical')?.href, base + path)

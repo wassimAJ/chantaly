@@ -39,6 +39,13 @@ try {
     await page.screenshot({ path: join(output, file + '.jpg'), quality: 86 })
   }
   const closed = () => page.locator('dialog').waitFor({ state: 'detached' })
+  const checkStoreNavigation = async () => {
+    await click('.mobile-nav')
+    await page.locator('.mob-links').waitFor()
+    assert.equal(await page.locator('a[href*="/owner"]').count(), 0)
+    await click('.close-me')
+    await closed()
+  }
   const openOrder = (name) => page.locator('.owner-row').filter({ hasText: name }).click()
   const ownerNav = staff.locator('.owner-side nav')
   const navigate = (name) => ownerNav.getByRole('button', { name, exact: true }).click()
@@ -401,12 +408,14 @@ try {
   )
   page = shop
   await page.setViewportSize({ width: 390, height: 844 })
+  await checkStoreNavigation()
   await click('.language')
   await page.waitForURL(url + '/ar/menu/b0')
   await snap('arabic-product')
   await click('.brand-home')
   await page.waitForURL(url + '/ar')
   await snap('arabic')
+  await checkStoreNavigation()
   await click('.quick')
   await click('.bag-button')
   await click('.stack .primary')

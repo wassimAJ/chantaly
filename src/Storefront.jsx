@@ -7,7 +7,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   Truck,
   CalendarDays,
   Globe2,
@@ -20,7 +19,6 @@ import {
   Search,
   CalendarCheck2,
   Banknote,
-  LayoutDashboard,
   MessageCircle,
   ShoppingBasket,
 } from 'lucide-react'
@@ -371,13 +369,6 @@ export default function Storefront({ initialProducts, lang, productId }) {
         {t('How it works', 'كيف تطلب')}
       </button>
     </>
-  )
-  const ownerLink = (
-    <a href="/owner" className="dash-link" aria-label={t('Owner dashboard', 'لوحة الإدارة')}>
-      <LayoutDashboard size={14} />
-      <span>{t('Owner dashboard', 'لوحة الإدارة')}</span>
-      <ArrowUpRight size={15} className="flip" />
-    </a>
   )
   const whatsapp = (
     <a
@@ -763,7 +754,6 @@ export default function Storefront({ initialProducts, lang, productId }) {
               {t('How to order', 'طريقة الطلب')}
             </button>
             {hasMenu && <button onClick={schedule}>{t('Schedule delivery', 'موعد التوصيل')}</button>}
-            {ownerLink}
           </div>
         </footer>
       </div>
@@ -773,7 +763,6 @@ export default function Storefront({ initialProducts, lang, productId }) {
             {nav}
             {hasMenu && <button onClick={schedule}>{t('Schedule delivery', 'موعد التوصيل')}</button>}
             {whatsapp}
-            {ownerLink}
           </div>
         </Drawer>
       )}
