@@ -141,35 +141,62 @@ export default function Management() {
       window.removeEventListener('pageshow', update)
     }
   }, [!!data, refresh])
-  async function save(key, record) {
-    if (lock.current) return false
-    const isOrder = key === 'orders'
+  // Invalidate any refresh that started before this write. Refreshes during it are
+  // skipped so an older snapshot cannot overwrite a successful upload or deletion.
+  async function write(key, path, body, method, removeId) {
+    if (lock.current) throw Error('Wait for the current change to finish and try again.')
     lock.current = true
     generation.current++
     try {
-      const body = isOrder ? orderPayload(record, phone?.requestId) : record
-      const saved = await api('owner/' + key, body, isOrder && !record.id ? 'POST' : 'PUT')
+      const saved = await api('owner/' + path, body, method)
       setData((current) => {
-        const list = current[key]
-        return {
-          ...current,
-          [key]: list.some((r) => r.id === saved.id)
-            ? list.map((r) => (r.id === saved.id ? saved : r))
-            : [saved, ...list],
-        }
+        if (!current) return current
+        const list = current[key] || []
+        if (removeId) return { ...current, [key]: list.filter((row) => row.id !== removeId) }
+        const next = list.some((row) => row.id === saved.id)
+          ? list.map((row) => (row.id === saved.id ? saved : row))
+          : [saved, ...list]
+        return { ...current, [key]: next }
       })
-      if (isOrder) setPhone(null)
-      announce(isOrder ? saved.id + ' saved' : 'Menu updated')
-      return true
+      return saved
     } catch (err) {
       if (err.status === 401) signIn(false)
-      else announce(err.message, true)
-      return false
+      throw err
     } finally {
       lock.current = false
     }
   }
+
+  async function save(key, record) {
+    const isOrder = key === 'orders'
+    try {
+      const body = isOrder ? orderPayload(record, phone?.requestId) : record
+      const saved = await write(key, key, body, isOrder && !record.id ? 'POST' : 'PUT')
+      if (isOrder) setPhone(null)
+      announce(isOrder ? saved.id + ' saved' : 'Menu updated')
+      // Product edits and orders can both change a photo's usage count.
+      void refresh()
+      return true
+    } catch (err) {
+      if (err.status !== 401) announce(err.message, true)
+      if (err.status === 409) void refresh()
+      return false
+    }
+  }
+
+  async function deleteProduct({ id, version }) {
+    await write('products', 'products/delete', { id, version }, 'POST', id)
+    announce('Product deleted')
+    void refresh()
+  }
+
+  async function deleteMedia(id) {
+    await write('media', 'media', { id }, 'DELETE', id)
+    announce('Photo deleted')
+  }
+
   async function logout() {
+    if (lock.current) return false
     lock.current = true
     generation.current++
     try {
@@ -197,6 +224,9 @@ export default function Management() {
           {...data}
           saveOrder={(o) => save('orders', o)}
           saveProduct={(p) => save('products', p)}
+          uploadMedia={(photo) => write('media', 'media', photo, 'POST')}
+          deleteMedia={deleteMedia}
+          deleteProduct={deleteProduct}
           onPhone={(o) => setPhone(o || { ...blank(true), requestId: crypto.randomUUID() })}
           onShop={() => location.assign('/')}
           onLogout={logout}

@@ -6,12 +6,9 @@ let pending
 export async function initRuntime(store) {
   try {
     const auth = await OwnerAuth.open(store.db)
-    await store.db.execute(
-      'CREATE TABLE IF NOT EXISTS product_images (path TEXT PRIMARY KEY, content BLOB NOT NULL)',
-    )
     return { store, auth }
   } catch (error) {
-    store.close()
+    await store.close()
     throw error
   }
 }

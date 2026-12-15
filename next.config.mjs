@@ -6,7 +6,7 @@ const headers = [
 export default {
   poweredByHeader: false,
   devIndicators: false,
-  serverExternalPackages: ['@libsql/client', 'libsql', 'sharp'],
+  serverExternalPackages: ['@prisma/client', '@prisma/adapter-pg', 'pg', 'sharp'],
   outputFileTracingExcludes: {
     '/*': ['./data/**', './backups/**', './test-results/**', './.env*', './dist/**'],
   },

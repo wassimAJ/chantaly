@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model OwnerAccount {
+  id     Int    @id
+  salt   String
+  digest String
+}
+
+model OwnerSession {
+  sessionHash String   @id
+  expires     DateTime
+
+  @@index([expires])
+}
+
+// Seed at most once, even if the owner subsequently removes every product.
+model CatalogSeed {
+  id          Int      @id
+  initialized DateTime @default(now())
+}
+
+model Category {
+  name     String    @id
+  ar       String
+  position Int       @unique
+  products Product[]
+}
+
+model Product {
+  id            String         @id
+  position      Int            @unique @default(autoincrement())
+  version       Int            @default(1)
+  categoryName  String
+  category      Category       @relation(fields: [categoryName], references: [name], onDelete: Restrict)
+  name          String
+  ar            String         @default("")
+  unit          String
+  unitAr        String         @default("")
+  description   String         @default("")
+  descriptionAr String         @default("")
+  priceCents    Int
+  builtinImage  String         @default("")
+  hidden        Boolean        @default(false)
+  archived      Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  images        ProductImage[]
+  contents      BoxContent[]
+  orderItems    OrderItem[]
+
+  @@index([categoryName])
+  @@index([archived, hidden, position])
+}
+
+model BoxContent {
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int
+  name      String
+  ar        String  @default("")
+  qty       Int
+
+  @@id([productId, position])
+}
+
+model Media {
+  id         String         @id
+  name       String
+  url        String         @unique
+  path       String         @unique
+  createdAt  DateTime       @default(now())
+  deleting   Boolean        @default(false)
+  products   ProductImage[]
+  orderItems OrderItem[]
+}
+
+model ProductImage {
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  position  Int
+
+  @@id([productId, mediaId])
+  @@unique([productId, position])
+  @@index([mediaId])
+}
+
+model Customer {
+  id        Int      @id @default(autoincrement())
+  phoneKey  String   @unique
+  name      String
+  phone     String
+  email     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+}
+
+enum OrderSource {
+  Website
+  Phone
+}
+
+enum OrderStatus {
+  New
+  Confirmed
+  Preparing
+  OutForDelivery @map("Out for delivery")
+  Delivered
+  Cancelled
+}
+
+model Order {
+  id           Int                  @id @default(autoincrement())
+  requestId    String               @unique @db.Uuid
+  fingerprint  String
+  // Original confirmation before any staff changes, for idempotent retries.
+  receipt      Json?
+  version      Int                  @default(1)
+  source       OrderSource
+  status       OrderStatus
+  collected    Boolean              @default(false)
+  totalCents   BigInt
+  deliveryDate DateTime             @db.Date
+  slot         Int
+  customerId   Int
+  customer     Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  // Preserve the contact details agreed for this delivery.
+  name         String
+  phone        String
+  email        String               @default("")
+  area         String               @default("")
+  address      String
+  notes        String               @default("")
+  privateNotes String               @default("")
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  items        OrderItem[]
+  history      OrderStatusHistory[]
+
+  @@index([deliveryDate, slot])
+  @@index([status, deliveryDate])
+  @@index([customerId])
+}
+
+model OrderItem {
+  id            Int                @id @default(autoincrement())
+  orderId       Int
+  order         Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position      Int
+  productId     String?
+  product       Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  mediaId       String?
+  media         Media?             @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  // Immutable menu fields let the kitchen fulfill a discontinued product.
+  catalogId     String
+  version       Int
+  categoryName  String
+  name          String
+  ar            String
+  unit          String
+  unitAr        String
+  description   String
+  descriptionAr String
+  image         String
+  priceCents    Int
+  qty           Int
+  comment       String
+  contents      OrderItemContent[]
+
+  @@unique([orderId, position])
+  @@unique([orderId, catalogId])
+  @@index([productId])
+  @@index([mediaId])
+}
+
+model OrderItemContent {
+  orderItemId Int
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  position    Int
+  name        String
+  ar          String
+  qty         Int
+
+  @@id([orderItemId, position])
+}
+
+model OrderStatusHistory {
+  id        Int         @id @default(autoincrement())
+  orderId   Int
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    OrderStatus
+  createdAt DateTime    @default(now())
+
+  @@index([orderId, id])
+}

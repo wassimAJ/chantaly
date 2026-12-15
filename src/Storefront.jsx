@@ -31,6 +31,7 @@ import {
   windows,
   arabicWindows,
   photo,
+  productPhotos,
   categories,
   arCategories,
   localize,
@@ -102,6 +103,78 @@ function Counter({ value, onChange, t, removable = true }) {
     </div>
   )
 }
+function ProductGallery({ product, ar }) {
+  const [selection, select] = useState(null)
+  const photos = productPhotos(product)
+  const current = Math.max(0, photos.indexOf(selection))
+  const label = (index) =>
+    ar
+      ? 'الصورة ' + (index + 1).toLocaleString('ar-EG') + ' من ' + photos.length.toLocaleString('ar-EG')
+      : 'Photo ' + (index + 1) + ' of ' + photos.length
+
+  const image = (
+    <img
+      className="product-photo"
+      key={photos[current]}
+      src={photos[current] || photo(product)}
+      fetchPriority="high"
+      alt={photos.length > 1 ? product.name + ' · ' + label(current) : product.name}
+    />
+  )
+  if (photos.length < 2) return image
+
+  function navigate(event) {
+    const step = ar ? -1 : 1
+    let next
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = current - step
+        break
+      case 'ArrowRight':
+        next = current + step
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = photos.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    next = (next + photos.length) % photos.length
+    select(photos[next])
+    event.currentTarget.children[next].focus()
+  }
+
+  return (
+    <div className="product-gallery">
+      <div aria-live="polite" aria-atomic="true">
+        {image}
+      </div>
+      <div
+        className="product-thumbnails"
+        role="group"
+        aria-label={ar ? 'صور الصنف' : 'Product photos'}
+        onKeyDown={navigate}
+      >
+        {photos.map((src, index) => (
+          <button
+            type="button"
+            key={src}
+            aria-label={label(index)}
+            aria-pressed={current === index}
+            onClick={() => select(src)}
+          >
+            <img src={src} alt="" decoding="async" />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function Storefront({ initialProducts, lang, productId }) {
   const [cart, setCart] = useState({}),
     [slot, setSlot] = useState(emptySlot)
@@ -454,12 +527,7 @@ export default function Storefront({ initialProducts, lang, productId }) {
                 {t('Back to menu', 'العودة إلى القائمة')}
               </a>
               <div className="product-view">
-                <img
-                  className="product-photo"
-                  src={photo(current)}
-                  fetchPriority="high"
-                  alt={loc(current).name}
-                />
+                <ProductGallery key={current.id} product={loc(current)} ar={ar} />
                 <div className="detail">
                   <div className="kicker">
                     <Sprig />
@@ -467,7 +535,7 @@ export default function Storefront({ initialProducts, lang, productId }) {
                   </div>
                   <h1>{loc(current).name}</h1>
                   <div className="line">
-                    <b>{loc(current).unit}</b>
+                    <b dir="auto">{loc(current).unit}</b>
                     <strong dir="ltr">{money(current.price)}</strong>
                   </div>
                   <p>{loc(current).description}</p>
@@ -655,7 +723,7 @@ export default function Storefront({ initialProducts, lang, productId }) {
                       <div>
                         <strong dir="ltr">{money(p.price)}</strong>
                         <span>·</span>
-                        {item.unit}
+                        <bdi>{item.unit}</bdi>
                       </div>
                       {!!p.contents?.length && <p>{item.description}</p>}
                     </a>
@@ -766,7 +834,7 @@ export default function Storefront({ initialProducts, lang, productId }) {
                     <img src={photo(p)} alt="" />
                     <div>
                       <h3>{loc(p).name}</h3>
-                      <small>{loc(p).unit}</small>
+                      <small dir="auto">{loc(p).unit}</small>
                       <Counter value={p.qty} t={t} onChange={(n) => changeQty(p, n)} />
                     </div>
                     <strong dir="ltr">{money(p.qty * p.price)}</strong>

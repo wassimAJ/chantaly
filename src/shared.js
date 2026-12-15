@@ -22,10 +22,24 @@ export const pretty = (d, lang = 'en') =>
         day: 'numeric',
       })
     : ''
-export const photo = (p) =>
-  p.image?.startsWith('data:image/') || p.image?.startsWith('/uploads/')
-    ? p.image
-    : '/assets/' + (p.image || 'hero') + '.webp'
+const blobPhoto =
+  /^https:\/\/[a-zA-Z0-9-]+\.public\.blob\.vercel-storage\.com\/products\/[a-zA-Z0-9_-]+\.webp$/
+const uploadedPhoto = /^\/uploads\/[a-zA-Z0-9_-]+\.webp$/
+
+function photoUrl(value) {
+  if (typeof value !== 'string') return
+  if (/^i[0-7]$/.test(value)) return '/assets/' + value + '.webp'
+  if (uploadedPhoto.test(value) || blobPhoto.test(value)) return value
+}
+
+// Catalog records include the primary image in both fields. Historic orders can have just image.
+export function productPhotos(product) {
+  const gallery = Array.isArray(product?.images) ? product.images.map((item) => item?.url) : []
+  return [...new Set([product?.image, ...gallery].map(photoUrl).filter(Boolean))]
+}
+
+export const photo = (product) => productPhotos(product)[0] || '/assets/hero.webp'
+
 export const sum = (items) => Number(items.reduce((s, i) => s + i.price * i.qty, 0).toFixed(2))
 export function available(date, slot) {
   return !!date && date >= today() && [0, 1, 2].includes(slot)

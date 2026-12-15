@@ -1,4 +1,4 @@
-import { localize, money, photo, storefrontPath } from '../src/shared.js'
+import { localize, money, productPhotos, storefrontPath } from '../src/shared.js'
 
 const copy = {
   en: {
@@ -26,13 +26,7 @@ export const jsonForHtml = (value) =>
     (char) => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'),
   )
 
-function productImage(item, origin) {
-  if (!item?.image) return undefined
-  const path = photo(item)
-  return path.startsWith('/') ? new URL(path, origin).href : undefined
-}
-
-function productSchema(item, origin, lang, seller) {
+function productSchema(item, origin, lang, seller, photos) {
   const url = origin + storefrontPath(lang, item)
   return {
     '@type': 'Product',
@@ -40,7 +34,7 @@ function productSchema(item, origin, lang, seller) {
     url,
     name: item.name,
     description: [item.unit, item.description].filter(Boolean).join(' · '),
-    image: productImage(item, origin),
+    image: photos.length > 1 ? photos : photos[0],
     offers: {
       '@type': 'Offer',
       url,
@@ -89,7 +83,8 @@ function pageInfo({ origin, lang, product }) {
   const item = product && localize(product, language)
   const { title, description } = item ? productCopy(item, language) : copy[language]
   const page = origin + storefrontPath(language, product)
-  const ownImage = productImage(item, origin)
+  const photos = productPhotos(item).map((src) => new URL(src, origin).href)
+  const [ownImage] = photos
   const image = ownImage
     ? { url: ownImage, alt: item.name, type: 'image/webp' }
     : {
@@ -99,7 +94,7 @@ function pageInfo({ origin, lang, product }) {
         width: 1200,
         height: 630,
       }
-  return { language, item, page, title, description, image }
+  return { language, item, page, title, description, image, photos }
 }
 
 // Next.js escapes text and attributes when rendering the metadata object.
@@ -137,7 +132,7 @@ export function metadata(input) {
 
 export function structuredData(input) {
   const { origin, products = [] } = input
-  const { language, item, page, title, description, image } = pageInfo(input)
+  const { language, item, page, title, description, image, photos } = pageInfo(input)
   const home = origin + storefrontPath('en')
   const organization = { '@id': home + '#organization' }
   const website = { '@id': home + '#website' }
@@ -173,7 +168,7 @@ export function structuredData(input) {
         isPartOf: website,
         publisher: organization,
         mainEntity: item
-          ? productSchema(item, origin, language, organization)
+          ? productSchema(item, origin, language, organization, photos)
           : menuSchema(products, origin, language),
       },
     ],

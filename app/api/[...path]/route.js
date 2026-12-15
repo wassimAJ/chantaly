@@ -1,10 +1,8 @@
 import { createApi } from '../../../server/api.js'
 import { getRuntime } from '../../../server/runtime.js'
-import { needsHostedDatabase } from '../../../server/config.js'
+import { needsHostedDatabase, allowLocalSetup } from '../../../server/config.js'
 
-const localSetup =
-  process.env.NODE_ENV === 'development' && !process.env.TURSO_DATABASE_URL && !process.env.VERCEL
-const handle = createApi(getRuntime, localSetup)
+const handle = createApi(getRuntime, allowLocalSetup())
 
 export async function GET(request) {
   if (needsHostedDatabase() && new URL(request.url).pathname === '/api/products')
@@ -12,4 +10,4 @@ export async function GET(request) {
   return handle(request)
 }
 
-export { handle as POST, handle as PUT }
+export { handle as POST, handle as PUT, handle as DELETE }

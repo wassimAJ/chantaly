@@ -1,3 +1,4 @@
+import { createTestDatabase } from './postgres.js'
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -21,8 +22,9 @@ function localEnv(dir, origin) {
     NEXT_TELEMETRY_DISABLED: '1',
     NO_COLOR: '1',
     DATA_DIR: dir,
-    TURSO_DATABASE_URL: '',
-    TURSO_AUTH_TOKEN: '',
+    DATABASE_URL: '',
+    DATABASE_URL_UNPOOLED: '',
+    BLOB_READ_WRITE_TOKEN: '',
     PUBLIC_ORIGIN: origin,
     VERCEL: '',
     VERCEL_URL: '',
@@ -32,24 +34,25 @@ function localEnv(dir, origin) {
   }
 }
 
-async function prepare(dir, seed, password) {
-  const store = await Store.open({ url: 'file:' + join(dir, 'chantaly.sqlite') }, seed)
+async function prepare(url, seed, password) {
+  const store = await Store.open({ url }, seed)
   try {
     if (password !== undefined) {
       const auth = await OwnerAuth.open(store.db)
       await auth.setPassword(password)
     }
   } finally {
-    store.close()
+    await store.close()
   }
 }
 
-async function listen(dir, origin, hosted) {
+async function listen(dir, origin, hosted, url) {
   // The OS picks the port on bind so parallel test runs cannot claim the same port.
   const child = spawn(process.execPath, [cli, 'start', '-H', '127.0.0.1', '-p', '0'], {
     cwd: root,
     env: {
       ...localEnv(dir, origin),
+      DATABASE_URL: url,
       ...(hosted
         ? { VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'chantaly.example' }
         : {}),
@@ -95,10 +98,17 @@ async function listen(dir, origin, hosted) {
 
 export async function startNext({ seed = sampleMenu, origin = '', password, hosted = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'chantaly-next-'))
-  const cleanup = () => rm(dir, { recursive: true, force: true, maxRetries: 3 })
+  let db
+  const cleanup = async () => {
+    await db?.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
   try {
-    await prepare(dir, seed, password)
-    const { base, stop } = await listen(dir, origin, hosted)
+    if (!hosted) {
+      db = await createTestDatabase()
+      await prepare(db.url, seed, password)
+    }
+    const { base, stop } = await listen(dir, origin, hosted, db?.url || '')
     return {
       base,
       async close() {

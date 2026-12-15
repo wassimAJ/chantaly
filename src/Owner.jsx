@@ -26,6 +26,7 @@ import {
   Archive,
   ArchiveRestore,
   Upload,
+  Images,
   Package,
   ArrowRight,
   CircleCheckBig,
@@ -34,11 +35,14 @@ import {
 } from 'lucide-react'
 import { today, plus, pretty, money, windows, statuses, photo, categories } from './shared'
 import { Drawer } from './Drawer'
+import { MediaLibrary, ConfirmRemoval } from './Media'
+import { ProductPhotos, useProductGallery } from './MediaProduct'
 
 const pages = [
   ['Orders', ShoppingBag],
   ['Kitchen', CookingPot],
   ['Menu', UtensilsCrossed],
+  ['Media', Images],
   ['Contact', MessageCircle],
 ]
 const countLabel = (n) => n + (n === 1 ? ' order' : ' orders')
@@ -158,12 +162,17 @@ export default function Owner({
   products,
   saveOrder,
   saveProduct,
+  media = [],
+  uploadMedia,
+  deleteMedia,
+  deleteProduct,
   onShop,
   onPhone,
   onLogout,
   onRefresh,
 }) {
   const [page, setPage] = useState('Orders')
+  const mediaInput = useRef(null)
   const [detail, setDetail] = useState(null)
   const [editing, setEditing] = useState(null)
   const pending = orders.filter((o) => o.status === 'New').length
@@ -174,6 +183,7 @@ export default function Owner({
     Orders: 'Orders',
     Kitchen: 'Kitchen prep',
     Menu: 'Menu items',
+    Media: 'Media library',
     Contact: 'Contact & ordering',
   }
   function createProduct() {
@@ -259,7 +269,16 @@ export default function Owner({
               Add product
             </button>
           )}
+          {page === 'Media' && (
+            <button className="primary" onClick={() => mediaInput.current?.click()}>
+              <Upload size={18} />
+              Upload photos
+            </button>
+          )}
         </header>
+        {page === 'Media' && (
+          <MediaLibrary media={media} upload={uploadMedia} remove={deleteMedia} inputRef={mediaInput} />
+        )}
         {page === 'Orders' && <Orders orders={sorted} open={setDetail} />}
         {page === 'Kitchen' && <Kitchen orders={sorted} open={setDetail} />}
         {page === 'Menu' && <Menu products={products} edit={setEditing} save={saveProduct} />}
@@ -281,6 +300,9 @@ export default function Owner({
           product={editing}
           exists={products.some((p) => p.id === editing.id)}
           save={saveProduct}
+          media={media}
+          upload={uploadMedia}
+          remove={deleteProduct}
           close={() => setEditing(null)}
         />
       )}
@@ -773,6 +795,7 @@ function Menu({ products, edit, save }) {
                   <b>{p.name}</b>
                   <small>
                     {p.category} · {p.unit}
+                    {p.mediaIds?.length > 1 && ' · ' + p.mediaIds.length + ' photos'}
                   </small>
                 </span>
               </button>
@@ -807,52 +830,31 @@ function Menu({ products, edit, save }) {
   )
 }
 
-function ProductEdit({ product, exists, save, close }) {
+function ProductEdit({ product, exists, save, close, media, upload, remove }) {
   const [p, set] = useState({ ...product, contents: product.contents || [] })
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const { run, busy: saving, failed } = useAction(save)
-  const persist = async (product) => {
-    if (!busy && (await run(product))) close()
-  }
+  const gallery = useProductGallery(product, media, upload)
+  const [deleting, setDeleting] = useState(false)
+  const {
+    run,
+    busy: saving,
+    failed,
+  } = useAction(async (record, applyPhotos) => {
+    setError('')
+    try {
+      const next = applyPhotos ? { ...record, ...(await gallery.resolvePhotos()) } : record
+      if (await save(next)) close()
+    } catch (err) {
+      setError(err.message)
+    }
+  })
+  const busy = !!gallery.progress || saving
   function update(key, value) {
     set((old) => ({ ...old, [key]: value }))
     setError('')
   }
   function bind(key) {
     return { value: p[key] || '', onChange: (e) => update(key, e.target.value) }
-  }
-  function upload(file) {
-    if (!file || busy || saving) return
-    setBusy(true)
-    setError('')
-    const image = new Image()
-    const source = URL.createObjectURL(file)
-    image.onload = () => {
-      try {
-        const canvas = document.createElement('canvas')
-        const s = Math.min(1, 600 / Math.max(image.width, image.height))
-        canvas.width = Math.round(s * image.width)
-        canvas.height = Math.round(s * image.height)
-        if (!canvas.width || !canvas.height) throw Error('Invalid dimensions')
-        const context = canvas.getContext('2d')
-        context.fillStyle = '#fffaf1'
-        context.fillRect(0, 0, canvas.width, canvas.height)
-        context.drawImage(image, 0, 0, canvas.width, canvas.height)
-        update('image', canvas.toDataURL('image/jpeg', 0.83))
-      } catch {
-        setError('Please choose another JPG or PNG.')
-      } finally {
-        setBusy(false)
-        URL.revokeObjectURL(source)
-      }
-    }
-    image.onerror = () => {
-      setError('Please choose another JPG or PNG.')
-      setBusy(false)
-      URL.revokeObjectURL(source)
-    }
-    image.src = source
   }
   const isBox = p.category === 'Party boxes'
   function commit(e) {
@@ -863,33 +865,29 @@ function ProductEdit({ product, exists, save, close }) {
     if (!p.name.trim() || !p.unit.trim() || contents.some((i) => !i.name))
       return setError('Please complete the name and quantity fields.')
     if (isBox && !contents.length) return setError('Add the contents of this box for the kitchen list.')
-    return persist({ ...p, name: p.name.trim(), unit: p.unit.trim(), price: Number(p.price), contents })
+    if (!busy)
+      return run(
+        { ...p, name: p.name.trim(), unit: p.unit.trim(), price: Number(p.price), contents },
+        true,
+      )
   }
+  if (deleting)
+    return (
+      <ConfirmRemoval
+        kind="product"
+        name={product.name}
+        onClose={() => setDeleting(false)}
+        onDelete={async () => {
+          await remove(product)
+          close()
+        }}
+      />
+    )
   return (
-    <Drawer
-      title={exists ? 'Edit product' : 'Add product'}
-      onClose={() => {
-        if (!saving) close()
-      }}
-    >
+    <Drawer title={exists ? 'Edit product' : 'Add product'} onClose={close} busy={busy}>
       <form onSubmit={commit}>
-        <fieldset className="owner-drawer" disabled={saving} aria-busy={saving || busy}>
-          <div className="owner-upload">
-            <img src={photo(p)} alt="Menu photo" />
-            <label className="owner-outline">
-              <Upload size={16} />
-              Choose photo
-              <input
-                type="file"
-                disabled={busy}
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => {
-                  upload(e.target.files?.[0])
-                  e.target.value = ''
-                }}
-              />
-            </label>
-          </div>
+        <fieldset className="owner-drawer" disabled={busy} aria-busy={busy}>
+          <ProductPhotos gallery={gallery} media={media} />
           <label className="field">
             Name
             <input required maxLength={80} {...bind('name')} />
@@ -1016,17 +1014,26 @@ function ProductEdit({ product, exists, save, close }) {
             </p>
           )}
           <button className="primary wide" disabled={busy} type="submit">
-            {saving ? 'Saving…' : busy ? 'Preparing photo…' : exists ? 'Save changes' : 'Add product'}
+            {gallery.progress || (saving ? 'Saving…' : exists ? 'Save changes' : 'Add product')}
           </button>
           {exists && (
             <button
               className="owner-link"
               type="button"
               disabled={busy}
-              onClick={() => persist({ ...product, archived: !product.archived })}
+              onClick={() => run({ ...product, archived: !product.archived }, false)}
             >
               <Archive size={16} />
               {p.archived ? 'Restore product' : 'Archive product'}
+            </button>
+          )}
+          {exists && product.archived && (
+            <button
+              type="button"
+              className="owner-outline media-danger"
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 size={16} /> Delete product
             </button>
           )}
         </fieldset>

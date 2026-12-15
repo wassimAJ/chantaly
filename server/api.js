@@ -1,6 +1,6 @@
 import { httpError } from './config.js'
 import { checkWrite, publicOrigin } from './origin.js'
-import { photoPath, readPhoto, savePhoto } from './photos.js'
+import { listMedia, removePhoto, savePhoto } from './photos.js'
 
 function json(value, status = 200, cookie) {
   const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
@@ -39,7 +39,7 @@ function limiter() {
   }
 }
 
-export function createApi(getRuntime, allowSetup = false) {
+export function createApi(getRuntime, allowSetup = false, storage) {
   const throttle = limiter()
   return async function handle(request) {
     try {
@@ -73,17 +73,22 @@ export function createApi(getRuntime, allowSetup = false) {
       }
       if (!(await auth.check(request))) return json({ error: 'Sign in to manage Chantaly.', setup }, 401)
       if (route === 'GET /api/owner') {
-        const [products, orders] = await Promise.all([store.products(true), store.orders()])
-        return json({ products, orders })
+        const [products, orders, media] = await Promise.all([
+          store.products(true),
+          store.orders(),
+          listMedia(store.db),
+        ])
+        return json({ products, orders, media })
       }
-      if (route === 'PUT /api/owner/products') {
-        const product = await bodyOf(request, 2500000)
-        if (typeof product.image === 'string' && product.image.startsWith('data:'))
-          product.image = await savePhoto(store.db, product.image)
-        else if (photoPath.test(product.image) && !(await readPhoto(store.db, product.image)))
-          throw httpError(400, 'Upload a valid menu photo.')
-        return json(await store.saveProduct(product))
-      }
+      if (route === 'GET /api/owner/media') return json(await listMedia(store.db))
+      if (route === 'POST /api/owner/media')
+        return json(await savePhoto(store.db, await bodyOf(request, 2100000), storage), 201)
+      if (route === 'DELETE /api/owner/media')
+        return json(await removePhoto(store.db, await bodyOf(request, 4096), storage))
+      if (route === 'PUT /api/owner/products')
+        return json(await store.saveProduct(await bodyOf(request)))
+      if (route === 'POST /api/owner/products/delete')
+        return json(await store.deleteProduct(await bodyOf(request, 4096)))
       if (route === 'POST /api/owner/orders') {
         const body = await bodyOf(request)
         return json(await store.createOrder(body, 'Phone', body.requestId), 201)

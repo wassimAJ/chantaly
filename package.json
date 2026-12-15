@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node scripts/assets.js",
+    "predev": "prisma generate && node scripts/assets.js",
     "dev": "next dev -H 127.0.0.1 -p 4173",
-    "prebuild": "node scripts/assets.js",
+    "prebuild": "prisma generate && node scripts/assets.js",
     "build": "next build --webpack",
     "start": "next start -H 127.0.0.1 -p 4173",
     "icons": "node scripts/icons.js",
@@ -15,12 +15,17 @@
     "test:e2e": "node tests/browser.js",
     "owner:setup": "node --env-file-if-exists=.env.local scripts/owner.js",
     "backup": "node --env-file-if-exists=.env.local scripts/backup.js",
-    "format": "prettier --write app src server scripts tests next.config.mjs proxy.js"
+    "format": "prettier --write app src server scripts tests next.config.mjs proxy.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "node --env-file-if-exists=.env.local node_modules/prisma/build/index.js migrate deploy"
   },
   "dependencies": {
-    "@libsql/client": "0.18.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@vercel/blob": "2.9.0",
     "lucide-react": "1.46.0",
     "next": "16.5.1",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6"
@@ -31,6 +36,15 @@
     "@fontsource-variable/noto-naskh-arabic": "5.3.1",
     "@fontsource-variable/noto-sans-arabic": "5.3.1",
     "playwright-core": "1.66.0",
-    "prettier": "^3.6.2"
+    "prettier": "^3.6.2",
+    "prisma": "7.10.1"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    },
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
   }
 }

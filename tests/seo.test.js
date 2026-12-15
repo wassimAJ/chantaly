@@ -5,6 +5,8 @@ import test from 'node:test'
 import sharp from 'sharp'
 import { startNext } from './next.js'
 import { sampleMenu } from '../server/menu.js'
+import { metadata, structuredData } from '../server/metadata.js'
+import { photo, productPhotos } from '../src/shared.js'
 
 const catalog = [
   { ...sampleMenu[0], name: 'Thyme pastry', ar: 'فطيرة الزعتر' },
@@ -12,6 +14,52 @@ const catalog = [
   { ...sampleMenu[2], name: 'Archived pie', ar: 'فطيرة مؤرشفة', archived: true },
   { ...sampleMenu[3], name: 'Tea & Mint </script><em>Order sample</em>', ar: 'شاي بالنعناع' },
 ]
+
+test('gallery photos keep their display order in product schema and use the main photo for sharing', () => {
+  const origin = 'https://chantaly.example'
+  const primary = 'https://sample123.public.blob.vercel-storage.com/products/pie-1.webp'
+  const local = '/uploads/pie_2.webp'
+  const images = [primary, local, primary].map((url, id) => ({ id, url }))
+  const product = { ...catalog[0], image: primary, images }
+
+  for (const lang of ['en', 'ar']) {
+    const input = { origin, lang, product }
+    const social = metadata(input)
+    const schema = structuredData(input)
+    const page = schema['@graph'].find((node) => node['@type'] === 'WebPage')
+    assert.equal(photo(product), primary)
+    assert.deepEqual(productPhotos(product), [primary, local])
+    assert.deepEqual(page.mainEntity.image, [primary, origin + local])
+    assert.equal(page.image, primary)
+    assert.equal(social.openGraph.images[0].url, primary)
+    assert.equal(social.twitter.images[0].url, primary)
+    assert.equal(social.openGraph.images[0].alt, lang === 'ar' ? product.ar : product.name)
+  }
+})
+
+test('only built-in, local upload and Blob product images reach the storefront and its metadata', () => {
+  const urls = [
+    'https://example.org/products/dish.webp',
+    'http://store.public.blob.vercel-storage.com/products/dish.webp',
+    'https://store.public.blob.vercel-storage.com/other/dish.webp',
+    'https://store.public.blob.vercel-storage.com/products/../dish.webp',
+    '/uploads/../dish.webp',
+    '/uploads/dish.svg',
+    'i8',
+    'data:image/jpeg;base64,abc',
+  ]
+  const product = { ...catalog[0], image: urls[0], images: urls.map((url, id) => ({ id, url })) }
+  const origin = 'https://chantaly.example'
+  const input = { origin, lang: 'en', product }
+  assert.deepEqual(productPhotos(product), [])
+  assert.equal(photo(product), '/assets/hero.webp')
+  assert.equal(metadata(input).openGraph.images[0].url, origin + '/assets/share.jpg')
+  assert.equal(
+    structuredData(input)['@graph'].find((node) => node['@type'] === 'WebPage').mainEntity.image,
+    undefined,
+  )
+  assert.equal(photo({ ...product, image: 'i7' }), '/assets/i7.webp')
+})
 
 test('an unconfigured Vercel deployment shows contact details and never accepts a checkout', async (t) => {
   const { base, close } = await startNext({ hosted: true })
@@ -80,7 +128,10 @@ test('storefront HTML contains the localized menu, canonical links and share met
     ['/', 'en', 'ltr', 'Thyme pastry'],
     ['/ar', 'ar', 'rtl', 'فطيرة الزعتر'],
   ]) {
-    const html = await (await get(path, /^text\/html/i)).text()
+    const response = await get(path, /^text\/html/i)
+    const policy = response.headers.get('content-security-policy') || ''
+    assert.match(policy, /img-src[^;]*https:\/\/\*\.public\.blob\.vercel-storage\.com/)
+    const html = await response.text()
     const [root] = tags(html, 'html')
     assert.equal(root.lang, lang)
     assert.equal(root.dir, dir)

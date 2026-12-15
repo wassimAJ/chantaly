@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { testDatabase } from './postgres.js'
 import test from 'node:test'
 import { Store } from '../server/store.js'
 import { today, plus } from '../src/shared.js'
@@ -36,14 +34,23 @@ const draft = () => ({
 })
 
 async function temporary(t) {
-  const directory = await mkdtemp(join(tmpdir(), 'chantaly-test-'))
-  t.after(() => rm(directory, { recursive: true, force: true }))
-  return { url: 'file:' + join(directory, 'orders.sqlite') }
+  return { url: await testDatabase(t) }
+}
+
+async function media(store) {
+  const id = randomUUID()
+  const name = 'Photo ' + id
+  const path = 'products/' + id + '.webp'
+  const url = 'https://gallery.public.blob.vercel-storage.com/' + path
+  await store.db.media.create({ data: { id, name, path, url } })
+  return { id, url }
 }
 
 async function fresh(t) {
-  const store = await Store.open(await temporary(t), [rolls, box])
-  t.after(() => store.close())
+  // Node runs after hooks in registration order. Drain the pool before dropping the database.
+  let store
+  t.after(() => store?.close())
+  store = await Store.open(await temporary(t), [rolls, box])
   return store
 }
 
@@ -66,8 +73,8 @@ test('seeds once, persists across restarts and detects concurrent edits', async 
     await assert.rejects(second.saveProduct(initial), { status: 409 })
     assert.deepEqual(await second.products(), [])
   } finally {
-    second.close()
-    first.close()
+    await second.close()
+    await first.close()
   }
   const reopened = await Store.open(config, [rolls, box])
   try {
@@ -75,7 +82,7 @@ test('seeds once, persists across restarts and detects concurrent edits', async 
     assert.deepEqual(await reopened.products(true), [product])
     assert.equal((await reopened.createOrder(body, 'Website', requestId)).id, updated.id)
   } finally {
-    reopened.close()
+    await reopened.close()
   }
 })
 
@@ -187,14 +194,16 @@ test('rejects malformed or outdated checkouts without partial writes', async (t)
 
 test('new catalog items support translations, uploads, hiding, archiving and restoring', async (t) => {
   const store = await fresh(t)
+  const primary = await media(store)
   const product = {
     ...rolls,
     id: 'product-' + randomUUID(),
-    image: '/uploads/' + 'a'.repeat(64) + '.webp',
+    mediaIds: [primary.id],
   }
   const created = await store.saveProduct(product)
   assert.equal(created.ar, product.ar)
-  assert.equal(created.image, product.image)
+  assert.equal(created.image, primary.url)
+  assert.deepEqual(created.images, [primary])
   assert.equal((await store.products()).length, 3)
   const hidden = await store.saveProduct({ ...created, hidden: true })
   assert.equal((await store.products()).length, 2)
@@ -312,28 +321,28 @@ test('concurrent opens seed exactly once and concurrent retries create one order
     assert.deepEqual(await a.orders(), [winner.value])
     assert.equal(winner.value.version, 2)
   } finally {
-    for (const store of stores) store.close()
+    for (const store of stores) await store.close()
   }
 })
 
-test('failed seeding rolls back schema and rows, and an intentionally empty catalog stays empty', async (t) => {
+test('failed seeding rolls back data and seed marker, and an intentionally empty catalog stays empty', async (t) => {
   const config = await temporary(t)
-  await assert.rejects(Store.open(config, [rolls, rolls]), /unique constraint/i)
+  await assert.rejects(Store.open(config, [rolls, rolls]), { code: 'P2002' })
   const first = await Store.open(config, [box])
   try {
     assert.deepEqual(
       (await first.products()).map((product) => product.id),
       [box.id],
     )
-    await first.db.execute('DELETE FROM products')
+    await first.db.product.deleteMany()
   } finally {
-    first.close()
+    await first.close()
   }
   const reopened = await Store.open(config, [rolls, box])
   try {
     assert.deepEqual(await reopened.products(true), [])
   } finally {
-    reopened.close()
+    await reopened.close()
   }
 })
 
@@ -357,4 +366,94 @@ test('a burst of independent phone and website orders survives a failed concurre
   assert.equal(orders.length, 31)
   assert.equal(new Set(orders.map((order) => order.id)).size, 31)
   assert.equal(orders.filter((order) => order.source === 'Website').length, 16)
+})
+
+test('ordered media attachments use only trusted library records and are changed atomically', async (t) => {
+  const store = await fresh(t)
+  const [product] = await store.products()
+  const a = await media(store),
+    b = await media(store),
+    c = await media(store)
+  const attached = await store.saveProduct({ ...product, mediaIds: [b.id, a.id] })
+  assert.deepEqual(attached.images, [b, a])
+  assert.equal(attached.image, b.url)
+  const { mediaIds, ...withoutIds } = attached
+  const changed = await store.saveProduct({ ...withoutIds, name: 'Cheese cigars' })
+  assert.deepEqual(changed.mediaIds, mediaIds)
+  const reordered = await store.saveProduct({ ...changed, mediaIds: [a.id, b.id] })
+  assert.equal(reordered.image, a.url)
+  await store.db.media.update({ where: { id: c.id }, data: { deleting: true } })
+  for (const [patch, status] of [
+    [{ image: 'https://example.org/untrusted.png' }, 400],
+    [{ image: '/uploads/' + 'a'.repeat(64) + '.webp' }, 400],
+    [{ mediaIds: 'x' }, 400],
+    [{ mediaIds: [a.id, a.id] }, 400],
+    [{ mediaIds: Array.from({ length: 11 }, () => randomUUID()) }, 400],
+    [{ mediaIds: [a.id, randomUUID()] }, 409],
+    [{ mediaIds: [a.id, c.id] }, 409],
+  ]) {
+    await assert.rejects(store.saveProduct({ ...reordered, ...patch }), { status })
+  }
+  assert.deepEqual((await store.products())[0], reordered)
+  const cleared = await store.saveProduct({ ...reordered, mediaIds: [] })
+  assert.deepEqual(cleared.images, [])
+  assert.equal(cleared.image, '')
+  assert.equal(await store.db.productImage.count(), 0)
+})
+
+test('permanent deletion requires the current archived product and preserves previous orders and photos', async (t) => {
+  const store = await fresh(t)
+  const [, bundle] = await store.products()
+  const a = await media(store),
+    b = await media(store)
+  const item = await store.saveProduct({ ...bundle, mediaIds: [a.id, b.id] })
+  const placed = await store.createOrder(
+    { ...draft(), items: [{ id: item.id, price: item.price, qty: 2 }] },
+    'Phone',
+    randomUUID(),
+  )
+  await assert.rejects(store.deleteProduct(item), { status: 409 })
+  const archived = await store.saveProduct({ ...item, archived: true })
+  await assert.rejects(store.deleteProduct(item), { status: 409 })
+  await store.deleteProduct(archived)
+  await assert.rejects(store.deleteProduct(archived), { status: 404 })
+  assert.equal((await store.products(true)).length, 1)
+  assert.deepEqual(await store.orders(), [placed])
+  const raw = await store.db.orderItem.findFirst()
+  assert.equal(raw.productId, null)
+  assert.equal(raw.mediaId, a.id)
+  await assert.rejects(store.db.media.delete({ where: { id: a.id } }), { code: 'P2003' })
+  await store.db.media.delete({ where: { id: b.id } })
+  const changed = await store.updateOrder({ ...placed, items: [{ ...placed.items[0], qty: 3 }] })
+  assert.equal(changed.total, 38.85)
+  assert.equal(changed.items[0].image, a.url)
+  assert.deepEqual(changed.items[0].contents, box.contents)
+})
+
+test('customers are shared by phone, historical contacts are preserved and status history excludes payment-only edits', async (t) => {
+  const store = await fresh(t)
+  let order = await store.createOrder(draft(), 'Website', randomUUID())
+  const repeated = await store.createOrder(
+    { ...draft(), phone: '81 000 000', name: 'New contact' },
+    'Phone',
+    randomUUID(),
+  )
+  for (const status of ['Confirmed', 'Preparing', 'Out for delivery', 'Delivered']) {
+    order = await store.updateOrder({ ...order, status })
+  }
+  order = await store.updateOrder({ ...order, collected: true })
+  assert.equal(await store.db.customer.count(), 1)
+  assert.equal((await store.db.customer.findFirst()).name, 'New contact')
+  assert.equal(order.name, 'Test Buyer')
+  assert.equal(repeated.name, 'New contact')
+  const raw = await store.db.order.findFirst({
+    orderBy: { id: 'asc' },
+    include: { history: { orderBy: { id: 'asc' } }, items: true },
+  })
+  assert.equal(raw.totalCents, 2145n)
+  assert.equal(raw.items[0].priceCents, 715)
+  assert.deepEqual(
+    raw.history.map((h) => h.status),
+    ['New', 'Confirmed', 'Preparing', 'OutForDelivery', 'Delivered'],
+  )
 })

@@ -1,6 +1,6 @@
 import { categories } from '../src/shared.js'
 
-// Only for the initial local database. Edits live in SQLite.
+// Only for the initial local database. Edits live in PostgreSQL.
 const base = [
   [
     'Kibbeh Bites',

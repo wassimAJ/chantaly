@@ -17,85 +17,81 @@ export class OwnerAuth {
   }
 
   static async open(db) {
-    await db.batch(
-      [
-        'CREATE TABLE IF NOT EXISTS owner_account (id INTEGER PRIMARY KEY CHECK (id=1), salt TEXT NOT NULL, digest TEXT NOT NULL)',
-        'CREATE TABLE IF NOT EXISTS owner_sessions (session_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
-      ],
-      'write',
-    )
     return new OwnerAuth(db)
   }
 
   async configured() {
-    const result = await this.db.execute('SELECT 1 FROM owner_account WHERE id=1')
-    return result.rows.length > 0
+    return !!(await this.db.ownerAccount.findUnique({ where: { id: 1 }, select: { id: true } }))
   }
 
   async setPassword(password, reset = false) {
     if (typeof password !== 'string' || password.trim().length < 12 || password.length > 256)
       throw httpError(400, 'Use a password between 12 and 256 characters.')
+
+    const prior =
+      reset && (await this.db.ownerAccount.findUnique({ where: { id: 1 }, select: { salt: true } }))
+    if (reset && !prior) throw httpError(409, 'Set up an owner account before resetting the password.')
     const salt = randomBytes(24).toString('hex')
     const digest = await derive(password, salt, 64, options)
+    const data = { salt, digest: digest.toString('hex') }
 
-    // One transaction covers both the password and session revocation. A competing
-    // first-time setup cannot overwrite the account or log out the winning owner.
-    const [saved] = await this.db.batch(
-      [
-        {
-          sql: 'INSERT INTO owner_account(id,salt,digest) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,digest=excluded.digest WHERE ?',
-          args: [salt, digest.toString('hex'), reset ? 1 : 0],
-        },
-        {
-          sql: 'DELETE FROM owner_sessions WHERE EXISTS (SELECT 1 FROM owner_account WHERE id=1 AND salt=?)',
-          args: [salt],
-        },
-      ],
-      'write',
-    )
-    if (!saved.rowsAffected) throw httpError(409, 'The owner account is already configured.')
+    // Keep the expensive hash outside the transaction. Only the setup or reset
+    // that won the write may revoke existing sessions.
+    try {
+      await this.db.$transaction(async (tx) => {
+        if (reset) {
+          const result = await tx.ownerAccount.updateMany({ where: { id: 1, salt: prior.salt }, data })
+          if (!result.count)
+            throw httpError(409, 'The password was changed during this reset. Try again.')
+        } else {
+          await tx.ownerAccount.create({ data: { id: 1, ...data } })
+        }
+        await tx.ownerSession.deleteMany({})
+      })
+    } catch (error) {
+      if (error.code === 'P2002') throw httpError(409, 'The owner account is already configured.')
+      throw error
+    }
   }
 
   async verify(password) {
     if (typeof password !== 'string' || password.length > 256) return false
-    const {
-      rows: [account],
-    } = await this.db.execute('SELECT salt,digest FROM owner_account WHERE id=1')
+    const account = await this.db.ownerAccount.findUnique({ where: { id: 1 } })
     if (!account) return false
     const digest = await derive(password, account.salt, 64, options)
     const expected = Buffer.from(account.digest, 'hex')
     if (digest.length !== expected.length || !timingSafeEqual(digest, expected)) return false
 
     // A password reset may have completed while the hash was being computed.
-    const current = await this.db.execute('SELECT salt FROM owner_account WHERE id=1')
-    return current.rows[0]?.salt === account.salt
+    const current = await this.db.ownerAccount.findUnique({ where: { id: 1 }, select: { salt: true } })
+    return current?.salt === account.salt
   }
 
   async check(request) {
     const value = token(request)
     if (!value) return false
-    const result = await this.db.execute({
-      sql: 'SELECT 1 FROM owner_sessions WHERE session_hash=? AND expires>?',
-      args: [hash(value), Date.now()],
+    const session = await this.db.ownerSession.findUnique({
+      where: { sessionHash: hash(value) },
+      select: { expires: true },
     })
-    return result.rows.length > 0
+    return !!session && session.expires > new Date()
   }
 
   async setSession(request, secure, login) {
-    const now = Date.now()
+    const now = new Date()
     const value = login ? randomBytes(32).toString('hex') : ''
     const writes = [
-      {
-        sql: 'DELETE FROM owner_sessions WHERE session_hash=? OR expires<=?',
-        args: [hash(token(request) || ''), now],
-      },
+      this.db.ownerSession.deleteMany({
+        where: { OR: [{ sessionHash: hash(token(request) || '') }, { expires: { lte: now } }] },
+      }),
     ]
     if (login)
-      writes.push({
-        sql: 'INSERT INTO owner_sessions(session_hash,expires) VALUES(?,?)',
-        args: [hash(value), now + ttl * 1000],
-      })
-    await this.db.batch(writes, 'write')
+      writes.push(
+        this.db.ownerSession.create({
+          data: { sessionHash: hash(value), expires: new Date(now.getTime() + ttl * 1000) },
+        }),
+      )
+    await this.db.$transaction(writes)
     return (
       'chantaly_session=' +
       value +
