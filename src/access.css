@@ -1,0 +1,96 @@
+.owner-auth {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  background: var(--paper);
+  padding: 24px;
+}
+.owner-auth form {
+  display: grid;
+  gap: 19px;
+  max-width: 365px;
+  width: 100%;
+  padding: 25px 0;
+}
+.owner-auth img {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 68% 50%;
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+}
+.owner-auth h1 {
+  font: 600 34px/1.15 var(--serif);
+  letter-spacing: -0.04em;
+}
+.owner-auth p {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.owner-auth .field {
+  font-size: 14px;
+}
+.owner-auth input {
+  font-size: 16px;
+}
+.owner-auth .auth-shop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--wine);
+  text-decoration: none;
+  margin-bottom: 15px;
+  width: max-content;
+}
+.owner-auth [role='alert'] {
+  color: var(--wine);
+  font-weight: 650;
+}
+.owner-auth button.primary {
+  margin-top: 6px;
+}
+.password-box {
+  position: relative;
+  display: block;
+}
+.password-box input {
+  padding-inline-end: 44px;
+}
+.password-box button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  display: grid;
+  place-items: center;
+}
+.offline {
+  background: var(--wine);
+  color: white;
+  text-align: center;
+  padding: 12px;
+}
+.offline button {
+  text-decoration: underline;
+}
+.toast {
+  pointer-events: none;
+}
+.toast[role='alert'] {
+  background: var(--wine-dark);
+}
+dialog .toast {
+  position: sticky;
+  display: block;
+  right: auto;
+  left: auto;
+  bottom: 18px;
+  transform: none;
+  margin: -90px auto 0;
+  box-shadow: 0 4px 15px #0002;
+}
